@@ -5,7 +5,7 @@ sidebar_position: 4
 
 # Deployment
 
-NeoMovies API v2 деплоится на Vercel как набор Rust serverless-функций (`api/*.rs`) и одновременно собирает документацию Docusaurus (`docs/`).
+NeoMovies API v2 is deployed on Vercel as Rust serverless functions (`api/*.rs`) and builds Docusaurus docs from `docs/`.
 
 ## Prerequisites
 
@@ -15,7 +15,7 @@ NeoMovies API v2 деплоится на Vercel как набор Rust serverles
 - MongoDB Atlas
 - Kinopoisk API key
 
-## 1. Локальная проверка
+## 1. Local Validation
 
 ```bash
 cp .env.example .env
@@ -23,35 +23,44 @@ cargo check
 cargo test --lib
 ```
 
-## 2. Локальный запуск API
+## 2. Run API Locally
 
 ```bash
 cargo run --bin server
 ```
 
-API будет доступен по `http://localhost:3000`.
+Default local API URL: `http://localhost:3000/api/v1`.
 
-Порт можно задать через:
+Port can be set via:
 
-- `LOCAL_SERVER_PORT` (приоритетный)
+- `LOCAL_SERVER_PORT` (priority)
 - `PORT`
 
-Пример:
+Example:
 
 ```bash
 LOCAL_SERVER_PORT=3001 cargo run --bin server
 ```
 
-## 3. Деплой на Vercel
+For local docs preview, run Docusaurus separately:
+
+```bash
+npm --prefix docs ci
+npm --prefix docs run start
+```
+
+Default local docs URL: `http://localhost:3000/docs`.
+
+## 3. Deploy to Vercel
 
 ```bash
 vercel deploy --prod
 ```
 
-`vercel.json` содержит:
+`vercel.json` defines:
 
 - `buildCommand`: `npm --prefix docs ci && npm --prefix docs run build`
-- rewrites для docs (`/`) и API (`/api/v1/*`)
+- rewrites for docs (`/`) and API (`/api/v1/*`)
 
 ## Environment Variables
 
@@ -74,7 +83,7 @@ vercel deploy --prod
 | `COLLAPS_TOKEN` | — | Collaps token |
 | `REDAPI_BASE_URL` | — | Torrent API base URL |
 
-## Маршруты после деплоя
+## Routes After Vercel Deploy
 
-- `/` — документация
+- `/` — docs site (Vercel-only route)
 - `/api/v1/*` — REST API
