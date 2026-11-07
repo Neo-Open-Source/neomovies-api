@@ -1,0 +1,35 @@
+{
+  "projectId": "6aedecf50029e9d80428",
+  "projectName": "neowatch-api",
+  "endpoint": "https://fra.cloud.appwrite.io/v1",
+  "functions": [
+    {
+      "$id": "neowatch-api",
+      "name": "neowatch-api",
+      "runtime": "go-1.26",
+      "path": "./",
+      "entrypoint": "main.go",
+      "commands": "",
+      "execute": ["any"],
+      "events": [],
+      "schedule": "",
+      "interval": 0,
+      "timeout": 60,
+      "enabled": true,
+      "logging": true,
+      "ignore": [
+        ".env",
+        ".git",
+        ".github",
+        "tests",
+        "cmd",
+        "flake.nix",
+        "flake.lock",
+        "AGENTS.md",
+        "*.md"
+      ],
+      "scopes": [],
+      "vars": []
+    }
+  ]
+}

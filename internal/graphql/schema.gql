@@ -1,0 +1,200 @@
+schema {
+  query: Query
+}
+
+type Query {
+  search(q: String, kind: String, genre: String, tag: String, studio: String, page: Int, limit: Int): SearchResult!
+  lists(kind: String!, list: String!, page: Int, genre: String, tag: String, studio: String): CardPage!
+  media(type: String!, id: Float!): Media!
+  playback(kp: Float, tmdb: Float, imdb: String, shikimori: Float, type: String): Playback!
+  calendar(kind: String, from: String, to: String, page: Int, limit: Int): CalendarResult!
+  collections: [Collection!]!
+  collection(slug: String!, page: Int): CollectionPage
+}
+
+type SearchResult {
+  items: [Card!]!
+  page: Int!
+  totalPages: Int!
+  totalResults: Int!
+}
+
+type CardPage {
+  kind: String!
+  list: String!
+  page: Int!
+  totalPages: Int!
+  totalResults: Int!
+  generatedAt: String
+  items: [Card!]!
+}
+
+type Card {
+  key: String!
+  kind: String!
+  tmdbId: Float
+  kpId: Float
+  imdbId: String
+  shikimoriId: Float
+  title: String!
+  titleOriginal: String
+  year: Int
+  poster: String
+  description: String
+  rating: Float
+  votes: Float
+  genres: [String!]!
+  tags: [String!]!
+  countries: [String!]!
+  studios: [String!]!
+  status: String
+  seasons: Float
+  episodes: Float
+  lastSeason: Float
+  lastEpisode: Float
+  available: Boolean!
+}
+
+type Genre {
+  id: Float!
+  name: String!
+}
+
+type MediaSeason {
+  seasonNumber: Float!
+  episodeCount: Float!
+  name: String!
+  airDate: String
+  poster: String
+}
+
+type Media {
+  mediaType: String!
+  tmdbId: Float!
+  title: String!
+  originalTitle: String
+  overview: String
+  poster: String
+  backdrop: String
+  releaseDate: String
+  genres: [Genre!]!
+  voteAverage: Float!
+  voteCount: Float!
+  popularity: Float!
+  runtime: Float
+  numberOfSeasons: Float
+  numberOfEpisodes: Float
+  status: String
+  tagline: String
+  seasons: [MediaSeason!]!
+  imdbId: String
+  kpId: Float
+  available: Boolean!
+  providers: [String!]!
+  catalogKey: String
+  providerRating: Float
+  providerVotes: Float
+}
+
+type PlaybackIDs {
+  kpId: Float
+  imdbId: String
+  tmdbId: Float
+  shikimoriId: Float
+}
+
+type PlaybackProvider {
+  provider: String!
+  quality: String
+  url: String!
+  type: String!
+}
+
+type PlaybackQuality {
+  quality: String
+  providers: [PlaybackProvider!]!
+}
+
+type PlaybackTranslation {
+  name: String
+  type: String
+  qualities: [PlaybackQuality!]!
+}
+
+type PlaybackEpisode {
+  episode: Int
+  translations: [PlaybackTranslation!]!
+}
+
+type PlaybackSeason {
+  season: Int
+  episodes: [PlaybackEpisode!]!
+}
+
+type Playback {
+  kind: String
+  ids: PlaybackIDs!
+  seasons: [PlaybackSeason!]!
+}
+
+type CalendarItem {
+  provider: String!
+  kind: String!
+  event: String!
+  id: String!
+  tmdbId: Float
+  title: String!
+  titleOriginal: String
+  poster: String
+  season: Float
+  episode: Float
+  airsAt: String!
+  durationMinutes: Float
+  status: String
+  episodesTotal: Float
+  episodesAired: Float
+  country: String
+  catalogKey: String
+  available: Boolean!
+}
+
+type CalendarResult {
+  source: String!
+  generatedAt: String!
+  items: [CalendarItem!]!
+  page: Int!
+  totalPages: Int!
+  totalResults: Int!
+}
+
+type Collection {
+  slug: String!
+  title: String!
+  description: String!
+  kind: String!
+  covers: [String!]!
+  total: Int!
+}
+
+type CollectionItem {
+  key: String!
+  kind: String!
+  kpId: Float!
+  imdbId: String
+  title: String!
+  titleOriginal: String
+  year: Float
+  poster: String
+  rating: Float
+  genres: [String!]!
+  available: Boolean
+  catalogKey: String
+}
+
+type CollectionPage {
+  collection: Collection!
+  items: [CollectionItem!]!
+  page: Int!
+  totalPages: Int!
+  totalResults: Int!
+}

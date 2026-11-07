@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+dist/
+bin/
+*.test
+.DS_Store
+result
+result-*
