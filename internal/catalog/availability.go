@@ -104,7 +104,7 @@ func (s *Service) resolveAvailability(ctx context.Context, item candidate) ([]Pa
 }
 
 func availabilityKey(item candidate) string {
-	parts := []string{}
+	parts := []string{"kind:" + string(item.Kind)}
 	if item.KPID != nil {
 		parts = append(parts, "kp:"+jsonx.Format(*item.KPID))
 	}
@@ -200,32 +200,26 @@ func (s *Service) resolveAnimeByTitle(ctx context.Context, item candidate) ([]Pa
 }
 
 func (s *Service) kodikByShikimoriID(ctx context.Context, item candidate, id float64) ([]Payload, bool) {
-	results, err := s.kodik.Search(ctx, kodik.SearchOptions{ShikimoriID: jsonx.Ptr(id), Limit: 3})
+	results, err := s.kodik.Search(ctx, kodik.SearchOptions{ShikimoriID: jsonx.Ptr(id), Limit: 5})
 	if err != nil {
 		return nil, false
 	}
 
-	for _, raw := range results {
-		payload, ok := NormalizeKodik(raw)
-		if !ok {
-			continue
-		}
-		other := candidateFromPayload(payload)
-		if !sameWork(item, other) {
-			continue
-		}
-
-		item.ShikimoriID = jsonx.Ptr(id)
-		item.KPID = firstNonNil(item.KPID, payload.Kodik.KPID)
-		item.IMDBID = firstNonNil(item.IMDBID, payload.Kodik.IMDBID)
-
-		payloads := []Payload{*payload}
-		if allohaPayload, allohaErr := s.allohaPayload(ctx, item); allohaErr == nil && allohaPayload != nil {
-			payloads = append(payloads, *allohaPayload)
-		}
-		return payloads, true
+	payload := bestKodikMatch(item, results)
+	if payload == nil || payload.Kodik == nil {
+		return nil, false
 	}
-	return nil, false
+
+	item.ShikimoriID = jsonx.Ptr(id)
+	payload.Kodik.ShikimoriID = jsonx.Ptr(id)
+	item.KPID = firstNonNil(item.KPID, payload.Kodik.KPID)
+	item.IMDBID = firstNonNil(item.IMDBID, payload.Kodik.IMDBID)
+
+	payloads := []Payload{*payload}
+	if allohaPayload, allohaErr := s.allohaPayload(ctx, item); allohaErr == nil && allohaPayload != nil {
+		payloads = append(payloads, *allohaPayload)
+	}
+	return payloads, true
 }
 
 func (s *Service) tmdbMatch(ctx context.Context, item candidate) (tmdb.Result, bool) {
@@ -276,6 +270,15 @@ func sameWork(a, b candidate) bool {
 
 func (s *Service) resolveByShikimori(ctx context.Context, item candidate) ([]Payload, error) {
 	payload, kodikErr := s.kodikPayload(ctx, item)
+	if payload == nil && item.Kind == KindAnime {
+		payload, kodikErr = s.kodikByTitle(ctx, item)
+	}
+
+	if payload != nil {
+		if item.ShikimoriID != nil && payload.Kodik != nil {
+			payload.Kodik.ShikimoriID = item.ShikimoriID
+		}
+	}
 
 	payloads := []Payload{}
 	if payload != nil {
@@ -305,6 +308,19 @@ func (s *Service) resolveByShikimori(ctx context.Context, item candidate) ([]Pay
 		return payloads, nil
 	}
 	return nil, kodikErr
+}
+
+func (s *Service) kodikByTitle(ctx context.Context, item candidate) (*Payload, error) {
+	title := animeSearchTitle(item)
+	if title == "" || s.kodik == nil {
+		return nil, nil
+	}
+
+	results, err := s.kodik.Search(ctx, kodik.SearchOptions{Title: title, Limit: kodikSearchLimit})
+	if err != nil || len(results) == 0 {
+		return nil, err
+	}
+	return bestKodikMatch(item, results), nil
 }
 
 func (s *Service) allohaByTitle(ctx context.Context, item candidate) (*Payload, error) {
@@ -442,17 +458,83 @@ func (s *Service) kodikPayload(ctx context.Context, item candidate) (*Payload, e
 		KinopoiskID: item.KPID,
 		ShikimoriID: item.ShikimoriID,
 		IMDBID:      item.IMDBID,
-		Limit:       1,
+		Limit:       5,
 	})
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
 
-	payload, ok := NormalizeKodik(found[0])
-	if !ok {
-		return nil, nil
+	return bestKodikMatch(item, found), nil
+}
+
+// Kodik matches shikimori ids loosely: a request for movie 1 can return movie 2
+// first. Pick the record whose titles overlap the candidate most.
+func bestKodikMatch(item candidate, results []kodik.RawItem) *Payload {
+	itemTokens := titleTokenSet(item.Title, derefString(item.TitleOriginal))
+	for _, alias := range item.Aliases {
+		addTokens(itemTokens, alias)
 	}
-	return payload, nil
+
+	var best *Payload
+	bestScore := 0
+	for _, raw := range results {
+		payload, ok := NormalizeKodik(raw)
+		if !ok {
+			continue
+		}
+		other := candidateFromPayload(payload)
+		if item.Year != nil && other.Year != nil && *item.Year != *other.Year {
+			continue
+		}
+
+		tokens := titleTokenSet(other.Title, derefString(other.TitleOriginal))
+		for _, alias := range other.Aliases {
+			addTokens(tokens, alias)
+		}
+		score := tokenOverlap(itemTokens, tokens)
+		if item.Year != nil && other.Year != nil && *item.Year == *other.Year {
+			score++
+		}
+		if score > bestScore {
+			bestScore = score
+			best = payload
+		}
+	}
+	if bestScore < 2 {
+		return nil
+	}
+	return best
+}
+
+var titleStopWords = map[string]bool{
+	"the": true, "movie": true, "film": true, "part": true, "season": true,
+	"фильм": true, "часть": true, "сезон": true, "фильмa": true,
+}
+
+func titleTokenSet(values ...string) map[string]bool {
+	tokens := map[string]bool{}
+	for _, value := range values {
+		addTokens(tokens, value)
+	}
+	return tokens
+}
+
+func addTokens(tokens map[string]bool, value string) {
+	for _, token := range strings.Split(NormalizeText(value), " ") {
+		if len([]rune(token)) >= 3 && !titleStopWords[token] {
+			tokens[token] = true
+		}
+	}
+}
+
+func tokenOverlap(a, b map[string]bool) int {
+	score := 0
+	for token := range a {
+		if b[token] {
+			score++
+		}
+	}
+	return score
 }
 
 func verdictFresh(verdict store.Verdict) bool {

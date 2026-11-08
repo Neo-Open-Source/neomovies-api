@@ -72,7 +72,7 @@ func DeriveKind(record *Record) Kind {
 		return KindAnime
 	case kodikKind == KindDorama,
 		allohaCategory == 6,
-		allohaCategory == 2 && slices.Contains(allohaCountries, "KR"):
+		allohaCategory == 2 && koreanPrimary(allohaCountries):
 		return KindDorama
 	}
 	return record.Kind
@@ -212,6 +212,7 @@ func mergeKodik(record *Record, data *KodikSnapshot, kind Kind) {
 	record.Tags = UniqueStrings(slices.Concat(record.Tags, merged.Tags))
 	record.Countries = UniqueStrings(slices.Concat(record.Countries, merged.Countries))
 	record.Studios = UniqueStrings(slices.Concat(record.Studios, merged.Studios))
+	record.AgeRating = firstNonNil(record.AgeRating, merged.AgeRating)
 	record.Status = firstNonNil(record.Status, merged.Status)
 	record.Rating = mergeMetrics(record.Rating, merged.Ratings, kind == KindAnime)
 	record.Votes = mergeMetrics(record.Votes, merged.Votes, kind == KindAnime)

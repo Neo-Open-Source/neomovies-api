@@ -18,15 +18,19 @@ type candidate struct {
 	ShikimoriID   *float64
 	AniListID     *float64
 	MALID         *float64
+	AniListRating *float64
+	AniListVotes  *float64
 	Kind          Kind
 	Title         string
 	TitleOriginal *string
 	Description   *string
 	Year          *int
+	ReleaseDate   *string
 	Poster        *string
 	Rating        *float64
 	Votes         *float64
 	Genres        []string
+	Tags          []string
 	Countries     []string
 	Status        *Status
 	Aliases       []string
@@ -69,12 +73,13 @@ func (c candidate) card(now string) Card {
 		Title:         c.Title,
 		TitleOriginal: c.TitleOriginal,
 		Year:          c.Year,
+		ReleaseDate:   c.ReleaseDate,
 		Poster:        c.Poster,
 		Description:   c.Description,
 		Rating:        c.Rating,
 		Votes:         c.Votes,
-		Genres:        nonNil(c.Genres),
-		Tags:          []string{},
+		Genres:        NormalizedGenres(c.Genres),
+		Tags:          NormalizedGenres(c.Tags),
 		Countries:     nonNil(c.Countries),
 		Studios:       []string{},
 		Status:        c.Status,
@@ -83,8 +88,14 @@ func (c candidate) card(now string) Card {
 	if c.Kind == KindAnime {
 		card.ShikimoriID = c.ShikimoriID
 	}
+	if c.Kind == KindAnime {
+		card.AniListID = c.AniListID
+		card.MALID = c.MALID
+		card.AniListRating = c.AniListRating
+		card.AniListVotes = c.AniListVotes
+	}
 	card.Aliases = c.Aliases
-	return card
+	return NormalizeCard(card)
 }
 
 func candidateFromTMDB(result tmdb.Result) candidate {
@@ -103,6 +114,7 @@ func candidateFromTMDB(result tmdb.Result) candidate {
 		TitleOriginal: textOrNil(result.OriginalTitleText()),
 		Description:   textOrNil(result.Overview),
 		Year:          result.Year(),
+		ReleaseDate:   textOrNil(result.Date()),
 		Poster:        result.Poster(),
 		Rating:        positiveRating(result.VoteAverage),
 		Votes:         positiveRating(result.VoteCount),
@@ -139,9 +151,10 @@ func candidateFromShikimori(result shikimori.Result) candidate {
 		Title:         result.Title(),
 		TitleOriginal: textOrNil(result.Name),
 		Year:          result.Year(),
+		ReleaseDate:   textOrNil(result.AiredOn),
 		Poster:        result.Poster(),
 		Rating:        result.Rating(),
-		Genres:        []string{},
+		Genres:        CanonicalGenres(result.GenreNames()),
 		Countries:     []string{},
 		Aliases:       titleAliases(append([]string{result.Title(), result.Name}, append(result.English, result.Japanese...)...)...),
 		Sources:       1,
@@ -156,6 +169,7 @@ func candidateFromAniList(media anilist.Media) candidate {
 		TitleOriginal: textOrNil(media.Title.Romaji),
 		Description:   textOrNil(media.Description),
 		Year:          media.Year(),
+		ReleaseDate:   textOrNil(media.Date()),
 		Poster:        media.Poster(),
 		Rating:        media.Rating(),
 		Votes:         positiveRating(media.Popularity),
@@ -163,6 +177,14 @@ func candidateFromAniList(media anilist.Media) candidate {
 		Countries:     []string{},
 		Aliases:       titleAliases(media.TitleText(), media.Title.English, media.Title.Romaji),
 		Sources:       1,
+	}
+	item.AniListRating = media.Rating()
+	item.AniListVotes = positiveRating(media.Popularity)
+	for _, tag := range media.Tags {
+		if tag.Rank < 20 || tag.IsMediaSpoiler {
+			continue
+		}
+		item.Tags = append(item.Tags, tag.Name)
 	}
 	if media.IDMal > 0 {
 		item.MALID = jsonx.Ptr(media.IDMal)
@@ -271,14 +293,18 @@ func mergeCandidate(base, incoming candidate) candidate {
 	base.ShikimoriID = firstNonNil(base.ShikimoriID, incoming.ShikimoriID)
 	base.AniListID = firstNonNil(base.AniListID, incoming.AniListID)
 	base.MALID = firstNonNil(base.MALID, incoming.MALID)
+	base.AniListRating = firstNonNil(base.AniListRating, incoming.AniListRating)
+	base.AniListVotes = firstNonNil(base.AniListVotes, incoming.AniListVotes)
 	base.TitleOriginal = firstNonNil(base.TitleOriginal, incoming.TitleOriginal)
 	base.Description = firstNonNil(base.Description, incoming.Description)
 	base.Poster = firstNonNil(base.Poster, incoming.Poster)
 	base.Year = firstNonNil(base.Year, incoming.Year)
+	base.ReleaseDate = firstNonNil(base.ReleaseDate, incoming.ReleaseDate)
 	base.Rating = firstNonNil(base.Rating, incoming.Rating)
 	base.Votes = firstNonNil(base.Votes, incoming.Votes)
 	base.Status = firstNonNil(base.Status, incoming.Status)
 	base.Genres = UniqueStrings(slices.Concat(base.Genres, incoming.Genres))
+	base.Tags = UniqueStrings(slices.Concat(base.Tags, incoming.Tags))
 	base.Countries = UniqueStrings(slices.Concat(base.Countries, incoming.Countries))
 	base.Aliases = UniqueStrings(slices.Concat(base.Aliases, incoming.Aliases))
 

@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"slices"
+	"time"
 
 	"openruntimes/handler/internal/provider/tmdb"
 )
@@ -25,9 +26,27 @@ func (s *Service) ListPage(ctx context.Context, kind Kind, list string, page, li
 	if err != nil {
 		return nil, err
 	}
+	candidates = slices.DeleteFunc(candidates, func(item candidate) bool {
+		return !releasedBy(item.ReleaseDate, item.Status)
+	})
 
 	selected := candidates[:min(len(candidates), limit)]
-	return buildOrderedCards(s.resolveAll(ctx, selected)), nil
+	cards := buildOrderedCards(s.resolveAll(ctx, selected))
+	return slices.DeleteFunc(cards, func(card Card) bool { return !IsFeedCard(card) || !card.Available }), nil
+}
+
+func releasedBy(date *string, status *Status) bool {
+	if status != nil && *status == StatusAnons {
+		return false
+	}
+	if date == nil || len(*date) < 10 {
+		return true
+	}
+	releaseDate, err := time.Parse("2006-01-02", (*date)[:10])
+	if err != nil {
+		return true
+	}
+	return !releaseDate.After(time.Now().UTC())
 }
 
 func (s *Service) listCandidates(ctx context.Context, kind Kind, list string, page int) ([]candidate, error) {
@@ -36,6 +55,13 @@ func (s *Service) listCandidates(ctx context.Context, kind Kind, list string, pa
 		media := "movie"
 		if kind == KindTV {
 			media = "tv"
+		}
+		if kind == KindTV && list == ListPopular {
+			results, err := s.tmdb.Trending(ctx, "tv", "week", page)
+			if err != nil {
+				return nil, err
+			}
+			return convert(scriptedTV(results), candidateFromTMDB), nil
 		}
 		return s.tmdbList(ctx, media, list, page)
 	case KindAnime:
@@ -76,6 +102,24 @@ func (s *Service) tmdbList(ctx context.Context, media, list string, page int) ([
 		return nil, err
 	}
 	return convert(results, candidateFromTMDB), nil
+}
+
+var nonScriptedTVGenres = map[float64]bool{
+	10763: true, // news
+	10764: true, // reality
+	10766: true, // soap
+	10767: true, // talk
+}
+
+func scriptedTV(results []tmdb.Result) []tmdb.Result {
+	filtered := make([]tmdb.Result, 0, len(results))
+	for _, result := range results {
+		if slices.ContainsFunc(result.GenreIDs, func(id float64) bool { return nonScriptedTVGenres[id] }) {
+			continue
+		}
+		filtered = append(filtered, result)
+	}
+	return filtered
 }
 
 func buildOrderedCards(resolved []resolvedCandidate) []Card {

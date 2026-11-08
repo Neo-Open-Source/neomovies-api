@@ -6,6 +6,18 @@ type Query {
   search(q: String, kind: String, genre: String, tag: String, studio: String, page: Int, limit: Int): SearchResult!
   lists(kind: String!, list: String!, page: Int, genre: String, tag: String, studio: String): CardPage!
   media(type: String!, id: Float!): Media!
+  mediaByKey(key: String!): Media!
+  credits(type: String!, id: Float!): Credits!
+  creditsByKey(key: String!): Credits!
+  charactersByKey(key: String!): [Character!]!
+  person(id: Float!): Person!
+  personCredits(id: Float!, page: Int, limit: Int): PersonFilmography!
+  similar(type: String!, id: Float!, page: Int, resolve: Boolean): MediaList!
+  recommendations(type: String!, id: Float!, page: Int, resolve: Boolean): MediaList!
+  relatedCast(type: String!, id: Float!, page: Int, resolve: Boolean): MediaList!
+  relatedStudio(type: String!, id: Float!, page: Int, resolve: Boolean): MediaList!
+  season(tvId: Float!, season: Int!): SeasonDetails!
+  episode(tvId: Float!, season: Int!, episode: Int!): Episode!
   playback(kp: Float, tmdb: Float, imdb: String, shikimori: Float, type: String): Playback!
   calendar(kind: String, from: String, to: String, page: Int, limit: Int): CalendarResult!
   collections: [Collection!]!
@@ -36,15 +48,22 @@ type Card {
   kpId: Float
   imdbId: String
   shikimoriId: Float
+  anilistId: Float
+  malId: Float
+  anilistRating: Float
+  anilistVotes: Float
   title: String!
   titleOriginal: String
   year: Int
+  releaseDate: String
   poster: String
   description: String
   rating: Float
   votes: Float
   genres: [String!]!
+  genresRu: [String!]!
   tags: [String!]!
+  tagsRu: [String!]!
   countries: [String!]!
   studios: [String!]!
   status: String
@@ -52,6 +71,7 @@ type Card {
   episodes: Float
   lastSeason: Float
   lastEpisode: Float
+  ageRating: String
   available: Boolean!
 }
 
@@ -89,11 +109,24 @@ type Media {
   seasons: [MediaSeason!]!
   imdbId: String
   kpId: Float
+  shikimoriId: Float
   available: Boolean!
   providers: [String!]!
   catalogKey: String
+  ageRating: String
+  logo: String
+  logos: [String!]!
   providerRating: Float
   providerVotes: Float
+}
+
+type Character {
+  id: Float!
+  name: String!
+  nameRussian: String
+  image: String
+  role: String!
+  seiyuu: [String!]!
 }
 
 type PlaybackIDs {
@@ -197,4 +230,99 @@ type CollectionPage {
   page: Int!
   totalPages: Int!
   totalResults: Int!
+}
+
+type Credits {
+  cast: [CastMember!]!
+  crew: [CrewMember!]!
+}
+
+type CastMember {
+  id: Float!
+  name: String!
+  character: String!
+  profile: String
+  order: Float!
+}
+
+type CrewMember {
+  id: Float!
+  name: String!
+  job: String!
+  department: String!
+  profile: String
+}
+
+type Person {
+  tmdbId: Float!
+  name: String!
+  profile: String
+  profiles: [String!]!
+  department: String!
+}
+
+type PersonCredit {
+  tmdbId: Float!
+  mediaType: String!
+  title: String!
+  originalTitle: String
+  overview: String
+  poster: String
+  releaseDate: String
+  voteAverage: Float!
+  voteCount: Float!
+  popularity: Float!
+  role: String
+  creditType: String!
+}
+
+type PersonFilmography {
+  items: [PersonCredit!]!
+  page: Int!
+  totalPages: Int!
+  totalResults: Int!
+}
+
+type MediaListItem {
+  mediaType: String!
+  tmdbId: Float!
+  title: String!
+  originalTitle: String
+  overview: String
+  poster: String
+  backdrop: String
+  releaseDate: String
+  voteAverage: Float!
+  voteCount: Float!
+  popularity: Float!
+  available: Boolean
+  catalogKey: String
+}
+
+type MediaList {
+  items: [MediaListItem!]!
+  page: Int!
+  totalPages: Int!
+  totalResults: Int!
+  label: String
+}
+
+type SeasonDetails {
+  seasonNumber: Int!
+  name: String!
+  overview: String
+  airDate: String
+  poster: String
+  episodes: [Episode!]!
+}
+
+type Episode {
+  episodeNumber: Int!
+  name: String!
+  overview: String
+  airDate: String
+  still: String
+  voteAverage: Float!
+  voteCount: Float!
+  runtime: Float
 }

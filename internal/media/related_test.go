@@ -24,8 +24,8 @@ func relatedTMDB(t *testing.T) *httptest.Server {
 			json.NewEncoder(w).Encode(map[string]any{
 				"page": 1, "total_pages": 1, "total_results": 2,
 				"results": []map[string]any{
-					{"id": 603, "title": "Матрица", "release_date": "1999-03-30", "popularity": 30},
-					{"id": 100, "title": "Другой фильм", "release_date": "2001-01-01", "popularity": 20},
+					{"id": 603, "title": "Матрица", "release_date": "1999-03-30", "popularity": 30, "poster_path": "/a.jpg", "vote_count": 100},
+					{"id": 100, "title": "Другой фильм", "release_date": "2001-01-01", "popularity": 20, "poster_path": "/b.jpg", "vote_count": 50},
 				},
 			})
 		case "/movie/603/credits":
@@ -55,7 +55,7 @@ func personCredits(w http.ResponseWriter, cast []map[string]any) {
 }
 
 func TestRelatedByStudioExcludesSource(t *testing.T) {
-	service := New(tmdb.New("key", "", relatedTMDB(t).URL), nil, nil)
+	service := New(tmdb.New("key", "", relatedTMDB(t).URL), nil, nil, nil)
 
 	list, err := service.RelatedByStudio(context.Background(), "movie", 603, 1, false)
 	if err != nil {
@@ -70,7 +70,7 @@ func TestRelatedByStudioExcludesSource(t *testing.T) {
 }
 
 func TestRelatedByCastRanksSharedCredits(t *testing.T) {
-	service := New(tmdb.New("key", "", relatedTMDB(t).URL), nil, nil)
+	service := New(tmdb.New("key", "", relatedTMDB(t).URL), nil, nil, nil)
 
 	list, err := service.RelatedByCast(context.Background(), "movie", 603, 1, false)
 	if err != nil {

@@ -23,8 +23,17 @@ func (noopRepo) SearchDocs(context.Context, []string, string, string, int, int) 
 	return nil, nil
 }
 func (noopRepo) SaveSearchDocs(context.Context, []store.SearchDoc) error { return nil }
-func (noopRepo) DocsByTMDB(context.Context, []float64) (map[float64]store.SearchHit, error) {
-	return map[float64]store.SearchHit{}, nil
+func (noopRepo) DocsByTMDB(_ context.Context, ids []float64) (map[float64]store.SearchHit, error) {
+	hits := map[float64]store.SearchHit{}
+	for _, id := range ids {
+		switch id {
+		case 9999:
+			hits[id] = store.SearchHit{Key: "tmdb_9999", Available: true}
+		case 8888:
+			hits[id] = store.SearchHit{Key: "tmdb_8888", Available: true}
+		}
+	}
+	return hits, nil
 }
 func (noopRepo) DocsByKeys(context.Context, []string) (map[string]store.SearchHit, error) {
 	return map[string]store.SearchHit{}, nil
@@ -74,7 +83,7 @@ func TestDoramaCalendarMixesPremieresAndEpisodes(t *testing.T) {
 				{"id":9999,"name":"Новая дорама","original_name":"New Drama","first_air_date":"2026-11-05","poster_path":"/new.jpg"}]}`)
 		case r.URL.Path == "/discover/tv" && r.URL.Query().Get("with_status") == "0" && r.URL.Query().Get("page") == "1":
 			io.WriteString(w, `{"page":1,"total_pages":2,"total_results":1,"results":[
-				{"id":8888,"name":"Идущая дорама","original_name":"Ongoing Drama","first_air_date":"2025-01-01"}]}`)
+				{"id":8888,"name":"Идущая дорама","original_name":"Ongoing Drama","first_air_date":"2025-01-01","poster_path":"/ongoing.jpg","genre_ids":[18]}]}`)
 		case r.URL.Path == "/discover/tv":
 			io.WriteString(w, `{"page":2,"total_pages":2,"total_results":1,"results":[]}`)
 		case r.URL.Path == "/tv/8888":

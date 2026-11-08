@@ -3,22 +3,33 @@ package playback
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
+	"openruntimes/handler/internal/cache"
 	"openruntimes/handler/internal/catalog"
 	"openruntimes/handler/internal/platform/jsonx"
 	"openruntimes/handler/internal/provider/alloha"
 	"openruntimes/handler/internal/provider/kodik"
 )
 
+const memoryTTL = 2 * time.Minute
+
 type Service struct {
 	alloha *alloha.Client
 	kodik  *kodik.Client
+	memory *cache.Memory[Media]
 }
 
 func New(allohaClient *alloha.Client, kodikClient *kodik.Client) *Service {
-	return &Service{alloha: allohaClient, kodik: kodikClient}
+	return &Service{
+		alloha: allohaClient,
+		kodik:  kodikClient,
+		memory: cache.NewMemory[Media](memoryTTL, 500),
+	}
 }
 
 type kodikCandidate struct {
@@ -26,9 +37,30 @@ type kodikCandidate struct {
 	id     string
 }
 
+func numberKey(value *float64) string {
+	if value == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*value, 'f', -1, 64)
+}
+
+func textKey(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
 func (s *Service) Media(ctx context.Context, request Request) (Media, error) {
 	if request.KPID == nil && request.TMDBID == nil && request.IMDBID == nil && request.ShikimoriID == nil {
 		return Media{}, errors.New("provide kp, tmdb, imdb or shikimori")
+	}
+
+	cacheKey := fmt.Sprintf("%s|%s|%s|%s|%s|%v",
+		numberKey(request.KPID), numberKey(request.TMDBID), textKey(request.IMDBID),
+		numberKey(request.ShikimoriID), textKey(request.Type), request.HideUI)
+	if cached, ok := s.memory.Get(cacheKey); ok {
+		return cached, nil
 	}
 
 	var detail *alloha.RawItem
@@ -108,7 +140,7 @@ func (s *Service) Media(ctx context.Context, request Request) (Media, error) {
 		}
 	}
 
-	return Media{
+	media := Media{
 		Kind: kind,
 		IDs: IDs{
 			KPID:        kpID,
@@ -117,7 +149,9 @@ func (s *Service) Media(ctx context.Context, request Request) (Media, error) {
 			ShikimoriID: shikimoriID,
 		},
 		Seasons: builder.Build(),
-	}, nil
+	}
+	s.memory.Set(cacheKey, media)
+	return media, nil
 }
 
 func (s *Service) enrichFromKodik(ctx context.Context, result *kodik.PlaylistResult) *alloha.RawItem {

@@ -133,6 +133,9 @@ func (r *Resolver) Lists(ctx context.Context, args struct {
 		}
 		items := make([]*card, 0, len(result.Items))
 		for _, item := range result.Items {
+			if !catalog.IsFeedCard(item) || !item.Available {
+				continue
+			}
 			items = append(items, toCard(item))
 		}
 		return &cardPage{
@@ -156,12 +159,19 @@ func (r *Resolver) Lists(ctx context.Context, args struct {
 
 	items := make([]*card, 0, len(stored.Items))
 	for _, item := range stored.Items {
+		if !catalog.IsFeedCard(item) || !item.Available {
+			continue
+		}
 		items = append(items, toCard(item))
+	}
+	storedPage := stored.Page
+	if storedPage == 0 {
+		storedPage = page
 	}
 	return &cardPage{
 		Kind:         stored.Kind,
 		List:         stored.List,
-		Page:         int32(stored.Page),
+		Page:         int32(storedPage),
 		TotalPages:   int32(stored.TotalPages),
 		TotalResults: int32(stored.TotalResults),
 		GeneratedAt:  stored.GeneratedAt,
@@ -182,6 +192,36 @@ func (r *Resolver) Media(ctx context.Context, args struct {
 		return nil, err
 	}
 	return toMedia(item), nil
+}
+
+func (r *Resolver) MediaByKey(ctx context.Context, args struct {
+	Key string `graphql:"key"`
+}) (*mediaItem, error) {
+	item, err := r.MediaService.DetailByKey(ctx, args.Key)
+	if err != nil {
+		return nil, err
+	}
+	return toMedia(item), nil
+}
+
+func (r *Resolver) CreditsByKey(ctx context.Context, args struct {
+	Key string `graphql:"key"`
+}) (*credits, error) {
+	raw, err := r.MediaService.CreditsByKey(ctx, args.Key)
+	if err != nil {
+		return nil, err
+	}
+	return toCredits(raw), nil
+}
+
+func (r *Resolver) CharactersByKey(ctx context.Context, args struct {
+	Key string `graphql:"key"`
+}) ([]*mediaCharacter, error) {
+	raw, err := r.MediaService.CharactersByKey(ctx, args.Key)
+	if err != nil {
+		return nil, err
+	}
+	return toCharacters(raw), nil
 }
 
 func (r *Resolver) Playback(ctx context.Context, args struct {
@@ -262,4 +302,156 @@ func (r *Resolver) Collection(ctx context.Context, args struct {
 		return nil, err
 	}
 	return toCollectionPage(result), nil
+}
+
+func (r *Resolver) Credits(ctx context.Context, args struct {
+	Type string  `graphql:"type"`
+	ID   float64 `graphql:"id"`
+}) (*credits, error) {
+	if args.Type != "movie" && args.Type != "tv" {
+		return nil, errors.New("type must be movie or tv")
+	}
+	raw, err := r.MediaService.Credits(ctx, args.Type, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	return toCredits(raw), nil
+}
+
+func (r *Resolver) Person(ctx context.Context, args struct {
+	ID float64 `graphql:"id"`
+}) (*person, error) {
+	item, err := r.MediaService.Person(ctx, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &person{
+		TMDBID: item.TMDBID, Name: item.Name, Profile: item.Profile,
+		Profiles: item.Profiles, Department: item.Department,
+	}, nil
+}
+
+func (r *Resolver) PersonCredits(ctx context.Context, args struct {
+	ID    float64 `graphql:"id"`
+	Page  *int32  `graphql:"page"`
+	Limit *int32  `graphql:"limit"`
+}) (*personFilmography, error) {
+	raw, err := r.MediaService.PersonCredits(ctx, args.ID, intValue(args.Page), intValue(args.Limit))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]personCredit, 0, len(raw.Items))
+	for _, item := range raw.Items {
+		items = append(items, personCredit{
+			TMDBID: item.TMDBID, MediaType: item.MediaType, Title: item.Title,
+			OriginalTitle: item.OriginalTitle, Overview: item.Overview, Poster: item.Poster,
+			ReleaseDate: item.ReleaseDate, VoteAverage: item.VoteAverage,
+			VoteCount: item.VoteCount, Popularity: item.Popularity,
+			Role: item.Role, CreditType: item.CreditType,
+		})
+	}
+	return &personFilmography{
+		Items: items, Page: int32(raw.Page), TotalPages: int32(raw.TotalPages),
+		TotalResults: int32(raw.TotalResults),
+	}, nil
+}
+
+func (r *Resolver) Similar(ctx context.Context, args mediaListArgs) (*mediaList, error) {
+	list, err := r.MediaService.Similar(ctx, args.Type, args.ID, intValue(args.Page), boolValue(args.Resolve))
+	if err != nil {
+		return nil, err
+	}
+	return toMediaList(list), nil
+}
+
+func (r *Resolver) Recommendations(ctx context.Context, args mediaListArgs) (*mediaList, error) {
+	list, err := r.MediaService.Recommendations(ctx, args.Type, args.ID, intValue(args.Page), boolValue(args.Resolve))
+	if err != nil {
+		return nil, err
+	}
+	return toMediaList(list), nil
+}
+
+func (r *Resolver) RelatedCast(ctx context.Context, args mediaListArgs) (*mediaList, error) {
+	list, err := r.MediaService.RelatedByCast(ctx, args.Type, args.ID, intValue(args.Page), boolValue(args.Resolve))
+	if err != nil {
+		return nil, err
+	}
+	return toMediaList(list), nil
+}
+
+func (r *Resolver) RelatedStudio(ctx context.Context, args mediaListArgs) (*mediaList, error) {
+	list, err := r.MediaService.RelatedByStudio(ctx, args.Type, args.ID, intValue(args.Page), boolValue(args.Resolve))
+	if err != nil {
+		return nil, err
+	}
+	return toMediaList(list), nil
+}
+
+type mediaListArgs struct {
+	Type    string  `graphql:"type"`
+	ID      float64 `graphql:"id"`
+	Page    *int32  `graphql:"page"`
+	Resolve *bool   `graphql:"resolve"`
+}
+
+func (r *Resolver) Season(ctx context.Context, args struct {
+	TVId   float64 `graphql:"tvId"`
+	Season int32   `graphql:"season"`
+}) (*seasonDetails, error) {
+	raw, err := r.MediaService.Season(ctx, args.TVId, int(args.Season))
+	if err != nil {
+		return nil, err
+	}
+	out := &seasonDetails{
+		SeasonNumber: int32(raw.SeasonNumber), Name: raw.Name, Overview: raw.Overview,
+		AirDate: raw.AirDate, Poster: raw.Poster,
+	}
+	out.Episodes = make([]episodeItem, 0, len(raw.Episodes))
+	for _, episode := range raw.Episodes {
+		out.Episodes = append(out.Episodes, toEpisode(episode))
+	}
+	return out, nil
+}
+
+func (r *Resolver) Episode(ctx context.Context, args struct {
+	TVId    float64 `graphql:"tvId"`
+	Season  int32   `graphql:"season"`
+	Episode int32   `graphql:"episode"`
+}) (*episodeItem, error) {
+	raw, err := r.MediaService.Episode(ctx, args.TVId, int(args.Season), int(args.Episode))
+	if err != nil {
+		return nil, err
+	}
+	item := toEpisode(raw)
+	return &item, nil
+}
+
+func toEpisode(raw media.EpisodeInfo) episodeItem {
+	return episodeItem{
+		EpisodeNumber: int32(raw.EpisodeNumber), Name: raw.Name, Overview: raw.Overview,
+		AirDate: raw.AirDate, Still: raw.Still, VoteAverage: raw.VoteAverage,
+		VoteCount: raw.VoteCount, Runtime: raw.Runtime,
+	}
+}
+
+func toMediaList(list media.List) *mediaList {
+	items := make([]mediaListItem, 0, len(list.Items))
+	for _, item := range list.Items {
+		items = append(items, mediaListItem{
+			MediaType: item.MediaType, TMDBID: item.TMDBID, Title: item.Title,
+			OriginalTitle: item.OriginalTitle, Overview: item.Overview, Poster: item.Poster,
+			Backdrop: item.Backdrop, ReleaseDate: item.ReleaseDate,
+			VoteAverage: item.VoteAverage, VoteCount: item.VoteCount, Popularity: item.Popularity,
+			Available: item.Available, CatalogKey: item.CatalogKey,
+		})
+	}
+	return &mediaList{
+		Items: items, Page: int32(list.Page), TotalPages: int32(list.TotalPages),
+		TotalResults: int32(list.TotalResults), Label: list.Label,
+	}
+}
+
+func boolValue(value *bool) bool {
+	return value != nil && *value
 }

@@ -3,6 +3,7 @@ package anilist
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"openruntimes/handler/internal/platform/httpx"
@@ -18,7 +19,7 @@ const (
 	SortScore      = "SCORE_DESC"
 )
 
-const mediaFields = `id idMal title { romaji english native } startDate { year } averageScore popularity coverImage { large } description(asHtml: false) genres`
+const mediaFields = `id idMal title { romaji english native } startDate { year } averageScore popularity coverImage { large } description(asHtml: false) genres tags { name rank isMediaSpoiler }`
 
 const searchQuery = `query ($search: String, $page: Int, $perPage: Int) {
   Page(page: $page, perPage: $perPage) {
@@ -41,7 +42,9 @@ type Media struct {
 		Native  string `json:"native"`
 	} `json:"title"`
 	StartDate struct {
-		Year float64 `json:"year"`
+		Year  float64 `json:"year"`
+		Month float64 `json:"month"`
+		Day   float64 `json:"day"`
 	} `json:"startDate"`
 	AverageScore float64 `json:"averageScore"`
 	Popularity   float64 `json:"popularity"`
@@ -50,6 +53,11 @@ type Media struct {
 	} `json:"coverImage"`
 	Description string   `json:"description"`
 	Genres      []string `json:"genres"`
+	Tags        []struct {
+		Name           string  `json:"name"`
+		Rank           float64 `json:"rank"`
+		IsMediaSpoiler bool    `json:"isMediaSpoiler"`
+	} `json:"tags"`
 }
 
 func (m Media) TitleText() string {
@@ -59,6 +67,21 @@ func (m Media) TitleText() string {
 		}
 	}
 	return ""
+}
+
+func (m Media) Date() string {
+	if m.StartDate.Year < 1880 || m.StartDate.Year > 2200 {
+		return ""
+	}
+	month := int(m.StartDate.Month)
+	day := int(m.StartDate.Day)
+	if month < 1 || month > 12 {
+		month = 1
+	}
+	if day < 1 || day > 31 {
+		day = 1
+	}
+	return fmt.Sprintf("%04d-%02d-%02d", int(m.StartDate.Year), month, day)
 }
 
 func (m Media) Year() *int {

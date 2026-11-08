@@ -16,12 +16,23 @@ import (
 
 type capturingRepository struct {
 	noopRepository
-	docs []store.SearchDoc
+	docs          []store.SearchDoc
+	existingTerms map[string]string
 }
 
 func (r *capturingRepository) SaveSearchDocs(_ context.Context, docs []store.SearchDoc) error {
 	r.docs = append(r.docs, docs...)
 	return nil
+}
+
+func (r *capturingRepository) DocsByKeys(_ context.Context, keys []string) (map[string]store.SearchHit, error) {
+	hits := map[string]store.SearchHit{}
+	for _, key := range keys {
+		if r.existingTerms[key] != "" {
+			hits[key] = store.SearchHit{Key: key, Terms: r.existingTerms[key]}
+		}
+	}
+	return hits, nil
 }
 
 func aniListRankingServer(t *testing.T) *httptest.Server {
@@ -71,7 +82,9 @@ func TestIndexAniListAddsHiddenTitlesToSearch(t *testing.T) {
 	}))
 	t.Cleanup(kodikServer.Close)
 
-	repo := &capturingRepository{}
+	repo := &capturingRepository{existingTerms: map[string]string{
+		"shikimori_37786": "волшебный фильм история восстания",
+	}}
 	service := NewService(Providers{
 		AniList: anilist.New(aniListRankingServer(t).URL),
 		Kodik:   kodik.New("token", kodikServer.URL),
@@ -96,6 +109,23 @@ func TestIndexAniListAddsHiddenTitlesToSearch(t *testing.T) {
 	}
 	if !hasTerm(playable.Terms, "bloom") {
 		t.Errorf("doc terms = %v, want the AniList english title indexed", playable.Terms)
+	}
+	if !hasTerm(playable.Terms, "восстания") {
+		t.Errorf("doc terms = %v, want the previous Russian alias kept", playable.Terms)
+	}
+
+	var card Card
+	if err := json.Unmarshal(playable.Payload, &card); err != nil {
+		t.Fatalf("decode payload: %v", err)
+	}
+	if card.AniListID == nil || *card.AniListID != 101573 || card.MALID == nil || *card.MALID != 37786 {
+		t.Errorf("anilist/mal ids = %v/%v", card.AniListID, card.MALID)
+	}
+	if card.AniListRating == nil || *card.AniListRating != 7.8 {
+		t.Errorf("anilist rating = %v, want 7.8", card.AniListRating)
+	}
+	if card.AniListVotes == nil || *card.AniListVotes != 140070 {
+		t.Errorf("anilist votes = %v, want 140070", card.AniListVotes)
 	}
 
 	hidden, ok := byKey["anilist_999"]

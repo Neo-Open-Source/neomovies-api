@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"openruntimes/handler/internal/platform/jsonx"
@@ -13,6 +15,9 @@ func TestCanonicalGenre(t *testing.T) {
 		"Комедия":          "comedy",
 		"мелодрама":        "romance",
 		"Боевые искусства": "martial-arts",
+		"махо-седзе":       "mahou-shoujo",
+		"сёдзё":            "shoujo",
+		"дзёсэй":           "josei",
 		"аниме":            "",
 		"Драма":            "drama",
 		"Корейское":        "корейское",
@@ -43,6 +48,8 @@ func TestAllohaKind(t *testing.T) {
 		{"3", nil, KindAnime},
 		{"6", nil, KindDorama},
 		{"2", []string{"KR"}, KindDorama},
+		{"2", []string{"KR", "US"}, KindDorama},
+		{"2", []string{"US", "KR", "JP"}, KindTV},
 		{"2", []string{"US"}, KindTV},
 		{"5", nil, KindTV},
 		{"1", nil, KindMovie},
@@ -66,6 +73,8 @@ func TestKodikKind(t *testing.T) {
 		{"anime-serial", nil, KindAnime},
 		{"dorama", nil, KindDorama},
 		{"serial", []string{"KR"}, KindDorama},
+		{"serial", []string{"KR", "US"}, KindDorama},
+		{"serial", []string{"US", "KR"}, KindTV},
 		{"serial", []string{"RU"}, KindTV},
 		{"movie", nil, KindMovie},
 		{"documentary", nil, KindMovie},
@@ -108,8 +117,8 @@ func TestNormalizeKodikBuildsShikimoriKeyAndAnimeRatings(t *testing.T) {
 	if payload.Kodik.Ratings.Shikimori == nil || *payload.Kodik.Ratings.Shikimori != 8.1 {
 		t.Errorf("shikimori rating = %v, want 8.1", payload.Kodik.Ratings.Shikimori)
 	}
-	if len(payload.Kodik.Genres) != 1 || payload.Kodik.Genres[0] != "shounen" {
-		t.Errorf("genres = %v, want [shounen]", payload.Kodik.Genres)
+	if len(payload.Kodik.Tags) != 1 || payload.Kodik.Tags[0] != "shounen" {
+		t.Errorf("tags = %v, want [shounen]", payload.Kodik.Tags)
 	}
 }
 
@@ -138,8 +147,8 @@ func TestNormalizeKodikDoramaKeepsMyDramaListAndDropsKodikShikimori(t *testing.T
 	if payload.Kodik.Ratings.MyDramaList == nil || *payload.Kodik.Ratings.MyDramaList != 7.9 {
 		t.Errorf("mydramalist rating = %v", payload.Kodik.Ratings.MyDramaList)
 	}
-	if len(payload.Kodik.Tags) != 1 || payload.Kodik.Tags[0] != "romance" {
-		t.Errorf("tags = %v, want [romance]", payload.Kodik.Tags)
+	if len(payload.Kodik.Genres) != 1 || payload.Kodik.Genres[0] != "romance" {
+		t.Errorf("genres = %v, want [romance]", payload.Kodik.Genres)
 	}
 }
 
@@ -170,5 +179,73 @@ func TestNormalizeRejectsItemsWithoutIdentity(t *testing.T) {
 	}
 	if _, ok := NormalizeKodik(kodik.RawItem{Title: text("Без id")}); ok {
 		t.Error("kodik without id normalized")
+	}
+}
+
+func TestAgeRatingMapping(t *testing.T) {
+	cases := []struct {
+		minimal float64
+		mpaa    string
+		want    string
+	}{
+		{minimal: 16, want: "16+"},
+		{minimal: 18, mpaa: "R", want: "18+"},
+		{minimal: 0, mpaa: "PG-13", want: "12+"},
+		{minimal: 0, mpaa: "TV-MA", want: "18+"},
+		{minimal: 0, mpaa: "", want: ""},
+	}
+
+	for _, test := range cases {
+		got := KodikAgeRating(test.minimal, test.mpaa)
+		if test.want == "" {
+			if got != nil {
+				t.Errorf("minimal=%v mpaa=%q => %q, want nil", test.minimal, test.mpaa, *got)
+			}
+			continue
+		}
+		if got == nil || *got != test.want {
+			t.Errorf("minimal=%v mpaa=%q => %v, want %q", test.minimal, test.mpaa, got, test.want)
+		}
+	}
+}
+
+func TestHistoricalCountryAliases(t *testing.T) {
+	cases := map[string]string{
+		"СССР":           "SU",
+		"Soviet Union":   "SU",
+		"Чехословакия":   "CS",
+		"Югославия":      "YU",
+		"ГДР":            "DD",
+		"Северная Корея": "KP",
+	}
+	for input, want := range cases {
+		if got := CanonicalCountry(input); got != want {
+			t.Errorf("CanonicalCountry(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestCardOmitsEmptyOptionalFields(t *testing.T) {
+	payload, err := json.Marshal(Card{Key: "kp_1", Kind: KindMovie, Title: "Фильм"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, field := range []string{"status", "seasons", "episodes", "tags", "studios", "ageRating"} {
+		if strings.Contains(string(payload), `"`+field+`"`) {
+			t.Errorf("empty field %q must be omitted: %s", field, payload)
+		}
+	}
+}
+
+func TestCleanTextRemovesStrayBrackets(t *testing.T) {
+	cases := map[string]string{
+		"] Идзуку рано осознал":             "Идзуку рано осознал",
+		"Изнывающий от скуки ] Рюк бросает": "Изнывающий от скуки Рюк бросает",
+		"стать ], сильнейшим ниндзя":        "стать, сильнейшим ниндзя",
+	}
+	for input, want := range cases {
+		if got := CleanText(&input); got == nil || *got != want {
+			t.Errorf("CleanText(%q) = %v, want %q", input, got, want)
+		}
 	}
 }

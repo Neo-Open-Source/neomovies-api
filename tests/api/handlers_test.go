@@ -318,7 +318,7 @@ func newEnv(t *testing.T, sources handlers) *env {
 		store:    db,
 		pages:    pages.NewReader(db, redis, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		playback: playback.New(providers.Alloha, providers.Kodik),
-		media:    media.New(providers.TMDB, providers.Kinopoisk, service),
+		media:    media.New(providers.TMDB, providers.Kinopoisk, providers.Shikimori, service),
 		calendar: calendar.New("", providers.TMDB, service),
 		deleted:  &deletedAssets,
 		storage: storage.New(config.R2{
@@ -646,8 +646,8 @@ func TestSearchMergesMetadataAndResolvesAvailability(t *testing.T) {
 	if result.TotalResults != 2 || result.TotalPages != 1 {
 		t.Errorf("pagination = %d/%d, want 2/1", result.TotalResults, result.TotalPages)
 	}
-	if string(result.GeneratedAt) != "null" {
-		t.Errorf("generatedAt = %s, want null", string(result.GeneratedAt))
+	if string(result.GeneratedAt) == "null" || len(result.GeneratedAt) == 0 {
+		t.Errorf("generatedAt = %s, want an ISO timestamp", string(result.GeneratedAt))
 	}
 
 	if !env.calls.kodik.hasParam("kinopoisk_id", "500") {
@@ -1179,8 +1179,8 @@ func TestMediaRecommendationsAttachKnownAvailability(t *testing.T) {
 		tmdb: func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/recommendations") {
 				io.WriteString(w, `{"results":[
-					{"id":1,"title":"Есть у провайдера","release_date":"2020-01-01","vote_average":7.0},
-					{"id":2,"title":"Неизвестно","release_date":"2021-01-01","vote_average":6.0}
+					{"id":1,"title":"Есть у провайдера","release_date":"2020-01-01","vote_average":7.0,"poster_path":"/a.jpg","vote_count":100},
+					{"id":2,"title":"Неизвестно","release_date":"2021-01-01","vote_average":6.0,"poster_path":"/b.jpg","vote_count":100}
 				],"page":1,"total_pages":1,"total_results":2}`)
 				return
 			}

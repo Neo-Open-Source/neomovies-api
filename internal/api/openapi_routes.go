@@ -129,6 +129,15 @@ func contentOperations() []openAPIOperation {
 			Summary: "This OpenAPI document", Response: nil,
 		},
 		{
+			ID: "image", Method: "GET", Path: "/api/v1/image", Tag: "System",
+			Summary: "Proxy external poster and profile images",
+			Description: "Fetches an image from an allowed media CDN and serves it from the API domain. " +
+				"Only https URLs on known hosts are accepted.",
+			Params:   []openAPIParam{textParam("url", "query", "Absolute image URL from an allowed host", true)},
+			Binary:   true,
+			Response: nil,
+		},
+		{
 			ID: "graphql", Method: "POST", Path: "/api/v1/graphql", Tag: "System",
 			Summary:     "GraphQL endpoint",
 			Description: "POST { query, operationName, variables }. The schema lives in internal/graphql/schema.gql.",

@@ -2,7 +2,9 @@ package catalog
 
 import (
 	"context"
+
 	"encoding/json"
+	"openruntimes/handler/internal/platform/jsonx"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,7 +27,7 @@ const (
 
 	verdictFound   = "found"
 	verdictMissing = "missing"
-	verdictVersion = 1
+	verdictVersion = 5
 
 	SearchCacheControl = "public, s-maxage=300, stale-while-revalidate=600"
 )
@@ -58,7 +60,7 @@ func (s *Service) SearchIndex(ctx context.Context, params SearchParams) (*Search
 
 	query := strings.TrimSpace(params.Query)
 	if query == "" {
-		return &SearchResult{Items: []Card{}, Page: page}, nil
+		return &SearchResult{Items: []Card{}, Page: page, GeneratedAt: jsonx.Ptr(NowISO())}, nil
 	}
 
 	cacheKey := strings.Join([]string{"idx", query, params.Genre, params.Tag, params.Studio, strconv.Itoa(page), strconv.Itoa(limit), kindString(params.Kind)}, "|")
@@ -78,6 +80,10 @@ func (s *Service) SearchIndex(ctx context.Context, params SearchParams) (*Search
 		if err := json.Unmarshal(hit.Payload, &card); err != nil {
 			continue
 		}
+		card = NormalizeCard(card)
+		if IsNoisyCard(card) {
+			continue
+		}
 		items = append(items, card)
 	}
 
@@ -95,7 +101,7 @@ func (s *Service) SearchIndex(ctx context.Context, params SearchParams) (*Search
 	if len(items) > 0 {
 		totalPages = 1
 	}
-	result := &SearchResult{Items: items, Page: page, TotalPages: totalPages, TotalResults: len(items)}
+	result := &SearchResult{Items: items, Page: page, TotalPages: totalPages, TotalResults: len(items), GeneratedAt: jsonx.Ptr(NowISO())}
 
 	s.index.Set(cacheKey, result)
 	return result, nil
@@ -129,17 +135,30 @@ func SearchDoc(card Card, updatedAt string) store.SearchDoc {
 	for _, title := range titles {
 		terms = append(terms, SearchTokens(title)...)
 	}
+	for _, genre := range card.Genres {
+		terms = append(terms, SearchTokens(genre)...)
+	}
+	for _, genre := range card.GenresRu {
+		terms = append(terms, SearchTokens(genre)...)
+	}
+	for _, tag := range card.Tags {
+		terms = append(terms, SearchTokens(tag)...)
+	}
+	for _, tag := range card.TagsRu {
+		terms = append(terms, SearchTokens(tag)...)
+	}
 
 	return store.SearchDoc{
-		Key:       card.Key,
-		TMDBID:    card.TMDBID,
-		Kind:      string(card.Kind),
-		Title:     NormalizeText(card.Title),
-		Terms:     terms,
-		Votes:     valueOr(card.Votes, 0),
-		Available: card.Available,
-		Payload:   payload,
-		UpdatedAt: updatedAt,
+		Key:         card.Key,
+		TMDBID:      card.TMDBID,
+		Kind:        string(card.Kind),
+		Title:       NormalizeText(card.Title),
+		Terms:       terms,
+		Votes:       valueOr(card.Votes, 0),
+		Available:   card.Available,
+		Payload:     payload,
+		UpdatedAt:   updatedAt,
+		ReleaseDate: card.ReleaseDate,
 	}
 }
 

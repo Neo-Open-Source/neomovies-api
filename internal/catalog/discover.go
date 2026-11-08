@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"context"
+
+	"openruntimes/handler/internal/platform/jsonx"
 	"strconv"
 	"strings"
 	"time"
@@ -38,7 +40,7 @@ type DiscoverParams struct {
 // so results never claim a title is missing just because it is not in the feed index.
 func (s *Service) Discover(ctx context.Context, params DiscoverParams) (*SearchResult, error) {
 	page := max(1, params.Page)
-	empty := &SearchResult{Items: []Card{}, Page: page}
+	empty := &SearchResult{Items: []Card{}, Page: page, GeneratedAt: jsonx.Ptr(NowISO())}
 	if s.tmdb == nil {
 		return empty, nil
 	}
@@ -135,7 +137,7 @@ func (s *Service) Discover(ctx context.Context, params DiscoverParams) (*SearchR
 
 	items := buildOrderedCards(s.resolveAll(ctx, candidates))
 	s.saveCards(items)
-	result := &SearchResult{Items: items, Page: int(found.Page), TotalPages: int(found.TotalPages), TotalResults: int(found.TotalResults)}
+	result := &SearchResult{Items: items, Page: int(found.Page), TotalPages: int(found.TotalPages), TotalResults: int(found.TotalResults), GeneratedAt: jsonx.Ptr(NowISO())}
 	s.discover.Set(cacheKey, result)
 	return result, nil
 }
@@ -149,7 +151,7 @@ func (s *Service) saveCards(cards []Card) {
 		}
 		docs = append(docs, SearchDoc(card, now))
 	}
-	if err := s.repo.SaveSearchDocs(context.Background(), docs); err != nil {
+	if err := s.saveSearchDocs(context.Background(), docs); err != nil {
 		s.logger.Warn("discover index save failed", "err", err.Error())
 	}
 }
@@ -280,7 +282,7 @@ func (c Card) HasStudio(value string) bool {
 }
 
 func (s *Service) animeStudioPage(ctx context.Context, params DiscoverParams, studio string, page int, cacheKey string) (*SearchResult, error) {
-	empty := &SearchResult{Items: []Card{}, Page: page}
+	empty := &SearchResult{Items: []Card{}, Page: page, GeneratedAt: jsonx.Ptr(NowISO())}
 	if s.shikimori == nil {
 		return empty, nil
 	}
@@ -316,6 +318,7 @@ func (s *Service) animeStudioPage(ctx context.Context, params DiscoverParams, st
 		Page:         page,
 		TotalPages:   page,
 		TotalResults: (page-1)*20 + len(items),
+		GeneratedAt:  jsonx.Ptr(NowISO()),
 	}
 	if len(items) == 20 {
 		result.TotalPages = page + 1

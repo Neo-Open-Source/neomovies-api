@@ -31,6 +31,7 @@ type openAPIOperation struct {
 	Response    any
 	ResponseIs  reflect.Kind
 	Secure      bool
+	Binary      bool
 	Redirect    int
 }
 
@@ -130,7 +131,14 @@ func (b *openAPIBuilder) addOperation(doc *openapi3.T, operation openAPIOperatio
 	if operation.Redirect > 0 {
 		responses.Set(strconv.Itoa(operation.Redirect), &openapi3.ResponseRef{Value: openapi3.NewResponse().WithDescription("Redirect to the client")})
 	}
-	responses.Set(strconv.Itoa(http.StatusOK), &openapi3.ResponseRef{Value: jsonResponse("Successful response", successSchema)})
+	if operation.Binary {
+		imageResponse := openapi3.NewResponse().
+			WithDescription("Image bytes").
+			WithContent(openapi3.Content{"image/*": &openapi3.MediaType{Schema: &openapi3.SchemaRef{Value: openapi3.NewStringSchema().WithFormat("binary")}}})
+		responses.Set(strconv.Itoa(http.StatusOK), &openapi3.ResponseRef{Value: imageResponse})
+	} else {
+		responses.Set(strconv.Itoa(http.StatusOK), &openapi3.ResponseRef{Value: jsonResponse("Successful response", successSchema)})
+	}
 	responses.Set(strconv.Itoa(http.StatusBadRequest), &openapi3.ResponseRef{Value: jsonResponse("Invalid request", b.ref("ErrorResponse"))})
 	responses.Set(strconv.Itoa(http.StatusNotFound), &openapi3.ResponseRef{Value: jsonResponse("Not found", b.ref("ErrorResponse"))})
 	responses.Set(strconv.Itoa(http.StatusBadGateway), &openapi3.ResponseRef{Value: jsonResponse("Upstream service unavailable", b.ref("ErrorResponse"))})

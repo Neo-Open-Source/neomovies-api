@@ -31,6 +31,7 @@ func main() {
 	prune := flag.Bool("prune", false, "delete search docs without a poster")
 	anilist := flag.Int("anilist", 0, "AniList pages per list to crawl into the index (50 titles each)")
 	anilistList := flag.String("anilist-list", "", "only crawl this AniList list (popular, top)")
+	normalizePages := flag.Bool("pages", false, "re-encode stored feed pages with the current card schema")
 	flag.Parse()
 
 	cfg := config.Load()
@@ -45,6 +46,14 @@ func main() {
 		os.Exit(1)
 	}
 	defer db.Close()
+
+	if *normalizePages {
+		if err := rewritePages(ctx, db, logger); err != nil {
+			logger.Error("page rewrite failed", "err", err.Error())
+			os.Exit(1)
+		}
+		return
+	}
 
 	if *anilist > 0 {
 		service := catalog.NewService(app.Providers(cfg), db, logger)
@@ -79,7 +88,7 @@ func main() {
 		}
 		for _, card := range payload.Items {
 			doc := catalog.SearchDoc(card, page.GeneratedAt)
-			if existing, ok := byKey[card.Key]; ok && existing.Available && !doc.Available {
+			if existing, ok := byKey[card.Key]; ok && !betterDoc(doc, existing) {
 				continue
 			}
 			byKey[card.Key] = doc
@@ -113,6 +122,38 @@ func pruneUnready(ctx context.Context, db *store.Store, logger *slog.Logger) (in
 	}
 
 	keys := []string{}
+	shikimoriIDs := map[float64]bool{}
+	for _, doc := range docs {
+		var card catalog.Card
+		if err := json.Unmarshal(doc.Payload, &card); err != nil {
+			continue
+		}
+		if card.ShikimoriID != nil {
+			shikimoriIDs[*card.ShikimoriID] = true
+		}
+	}
+
+	seen := map[string]string{}
+	for _, doc := range docs {
+		var card catalog.Card
+		if err := json.Unmarshal(doc.Payload, &card); err != nil {
+			continue
+		}
+		identity := string(card.Kind) + "|" + strings.ToLower(card.Title) + "|" + fmt.Sprint(deref(card.Year))
+		if existing, ok := seen[identity]; ok {
+			if strings.HasPrefix(doc.Key, "anilist_") && !strings.HasPrefix(existing, "anilist_") {
+				keys = append(keys, doc.Key)
+			}
+			continue
+		}
+		seen[identity] = doc.Key
+		if strings.HasPrefix(doc.Key, "anilist_") {
+			if (card.MALID != nil && shikimoriIDs[*card.MALID]) || (card.AniListID != nil && shikimoriIDs[*card.AniListID]) {
+				keys = append(keys, doc.Key)
+			}
+		}
+	}
+
 	for _, doc := range docs {
 		var card catalog.Card
 		if err := json.Unmarshal(doc.Payload, &card); err != nil {
@@ -172,6 +213,66 @@ func crawlAniList(ctx context.Context, service *catalog.Service, pages int, list
 	return nil
 }
 
+func betterDoc(candidate, current store.SearchDoc) bool {
+	if candidate.Available != current.Available {
+		return candidate.Available
+	}
+	if (candidate.ReleaseDate != nil) != (current.ReleaseDate != nil) {
+		return candidate.ReleaseDate != nil
+	}
+	return len(candidate.Terms) > len(current.Terms)
+}
+
+func deref(value *int) int {
+	if value == nil {
+		return 0
+	}
+	return *value
+}
+
+func rewritePages(ctx context.Context, db *store.Store, logger *slog.Logger) error {
+	pages, err := db.AllPages(ctx)
+	if err != nil {
+		return err
+	}
+
+	batch := make([]store.Page, 0, 50)
+	rewritten := 0
+	for _, page := range pages {
+		var payload pagePayload
+		if err := json.Unmarshal(page.Payload, &payload); err != nil {
+			logger.Warn("page decode failed", "id", page.ID, "err", err.Error())
+			continue
+		}
+		for index := range payload.Items {
+			payload.Items[index] = catalog.NormalizeCard(payload.Items[index])
+		}
+
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			logger.Warn("page encode failed", "id", page.ID, "err", err.Error())
+			continue
+		}
+		batch = append(batch, store.Page{ID: page.ID, Payload: encoded, GeneratedAt: page.GeneratedAt})
+		rewritten++
+
+		if len(batch) >= 50 {
+			if err := db.SavePages(ctx, batch); err != nil {
+				return err
+			}
+			batch = batch[:0]
+		}
+	}
+	if len(batch) > 0 {
+		if err := db.SavePages(ctx, batch); err != nil {
+			return err
+		}
+	}
+
+	logger.Info("pages normalized", "pages", rewritten)
+	return nil
+}
+
 func preserveTerms(ctx context.Context, db *store.Store, docs []store.SearchDoc, batch int, logger *slog.Logger) {
 	keys := make([]string, 0, len(docs))
 	for _, doc := range docs {
@@ -194,7 +295,7 @@ func preserveTerms(ctx context.Context, db *store.Store, docs []store.SearchDoc,
 
 	for index := range docs {
 		if value, ok := terms[docs[index].Key]; ok {
-			docs[index].Terms = strings.Fields(value)
+			docs[index].Terms = append(docs[index].Terms, strings.Fields(value)...)
 		}
 	}
 }

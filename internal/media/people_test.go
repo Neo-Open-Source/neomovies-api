@@ -39,7 +39,7 @@ func personTMDB(t *testing.T) *httptest.Server {
 }
 
 func TestPersonReturnsProfile(t *testing.T) {
-	service := New(tmdb.New("key", "", personTMDB(t).URL), nil, nil)
+	service := New(tmdb.New("key", "", personTMDB(t).URL), nil, nil, nil)
 
 	person, err := service.Person(context.Background(), 31)
 	if err != nil {
@@ -54,7 +54,7 @@ func TestPersonReturnsProfile(t *testing.T) {
 }
 
 func TestPersonCreditsDedupesAndPaginates(t *testing.T) {
-	service := New(tmdb.New("key", "", personTMDB(t).URL), nil, nil)
+	service := New(tmdb.New("key", "", personTMDB(t).URL), nil, nil, nil)
 
 	first, err := service.PersonCredits(context.Background(), 31, 1, 1)
 	if err != nil {

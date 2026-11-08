@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -105,6 +106,8 @@ func (s *Service) Browse(ctx context.Context, params BrowseParams) (*BrowsePage,
 	}
 
 	items := uniqueCards(interleave(allohaCards, kodikCards), params.Kind)
+	items = s.fillFromIndex(ctx, items)
+	items = s.fillShikimoriGenres(ctx, items)
 	hasMore := allohaPage > 0 || derefString(kodikToken) != ""
 
 	page := &BrowsePage{Items: items, HasMore: hasMore}
@@ -165,6 +168,78 @@ func (s *Service) collectKodik(ctx context.Context, startToken *string, sort str
 	}
 
 	return cardsFromPayloads(payloads.list()), nextToken, nil
+}
+
+func (s *Service) fillFromIndex(ctx context.Context, cards []Card) []Card {
+	keys := make([]string, 0, len(cards))
+	for _, card := range cards {
+		if len(card.Genres) == 0 {
+			keys = append(keys, card.Key)
+		}
+	}
+	if len(keys) == 0 {
+		return cards
+	}
+
+	hits, err := s.repo.DocsByKeys(ctx, keys)
+	if err != nil {
+		return cards
+	}
+	for index := range cards {
+		if len(cards[index].Genres) > 0 {
+			continue
+		}
+		hit, ok := hits[cards[index].Key]
+		if !ok {
+			continue
+		}
+		var stored Card
+		if json.Unmarshal(hit.Payload, &stored) != nil {
+			continue
+		}
+		if len(stored.Genres) > 0 {
+			cards[index].Genres = stored.Genres
+			cards[index].GenresRu = stored.GenresRu
+		}
+		if len(cards[index].Tags) == 0 && len(stored.Tags) > 0 {
+			cards[index].Tags = stored.Tags
+			cards[index].TagsRu = stored.TagsRu
+		}
+	}
+	return cards
+}
+
+func (s *Service) fillShikimoriGenres(ctx context.Context, cards []Card) []Card {
+	if s.shikimori == nil {
+		return cards
+	}
+
+	var mu sync.Mutex
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(6)
+	for index := range cards {
+		if len(cards[index].Genres) > 0 || cards[index].ShikimoriID == nil {
+			continue
+		}
+		index := index
+		group.Go(func() error {
+			result, err := s.shikimori.Anime(groupCtx, *cards[index].ShikimoriID)
+			if err != nil {
+				return nil
+			}
+			genres := CanonicalGenres(result.GenreNames())
+			if len(genres) == 0 {
+				return nil
+			}
+			mu.Lock()
+			cards[index].Genres = genres
+			cards[index].GenresRu = LocalizedNames(genres)
+			mu.Unlock()
+			return nil
+		})
+	}
+	_ = group.Wait()
+	return cards
 }
 
 func uniqueCards(cards []Card, kind *Kind) []Card {

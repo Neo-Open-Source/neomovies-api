@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -131,11 +132,21 @@ func (s *Service) Get(ctx context.Context, query Query) (Result, error) {
 	items = filterWindow(items, from, to)
 
 	sort.SliceStable(items, func(i, j int) bool {
+		left, right := dayOf(items[i].AirsAt), dayOf(items[j].AirsAt)
+		if left != right {
+			return left < right
+		}
+		if providerRank(items[i].Provider) != providerRank(items[j].Provider) {
+			return providerRank(items[i].Provider) < providerRank(items[j].Provider)
+		}
 		if items[i].AirsAt != items[j].AirsAt {
 			return items[i].AirsAt < items[j].AirsAt
 		}
 		return items[i].Title < items[j].Title
 	})
+	items = dedupe(items)
+	s.attachAvailability(ctx, items)
+	items = slices.DeleteFunc(items, func(item Item) bool { return item.CatalogKey == nil })
 
 	total := len(items)
 	start := (page - 1) * limit
@@ -144,7 +155,6 @@ func (s *Service) Get(ctx context.Context, query Query) (Result, error) {
 	}
 	end := min(start+limit, total)
 	window := items[start:end]
-	s.attachAvailability(ctx, window)
 
 	totalPages := 0
 	if total > 0 {
@@ -188,7 +198,7 @@ func (s *Service) animeItems(ctx context.Context) ([]Item, error) {
 			continue
 		}
 		title := firstFilled(entry.Anime.Russian, entry.Anime.Name)
-		if title == "" {
+		if title == "" || !catalog.IsLocalizedText(title) {
 			continue
 		}
 
@@ -226,7 +236,7 @@ func (s *Service) tmdbMovies(ctx context.Context, from, to *time.Time) []Item {
 	items := make([]Item, 0, len(page.Results))
 	for _, result := range page.Results {
 		date := result.ReleaseDate
-		if date == "" || result.TitleText() == "" {
+		if date == "" || tmdbJunk(result) {
 			continue
 		}
 		items = append(items, Item{
@@ -238,7 +248,7 @@ func (s *Service) tmdbMovies(ctx context.Context, from, to *time.Time) []Item {
 			Title:         result.TitleText(),
 			TitleOriginal: text(result.OriginalTitleText()),
 			Poster:        result.Poster(),
-			AirsAt:        date + "T00:00:00.000Z",
+			AirsAt:        date,
 		})
 	}
 	return items
@@ -252,7 +262,7 @@ func (s *Service) tmdbTV(ctx context.Context, from, to *time.Time) []Item {
 
 	items := make([]Item, 0, len(page.Results))
 	for _, result := range page.Results {
-		if result.TitleText() == "" {
+		if tmdbJunk(result) {
 			continue
 		}
 
@@ -265,12 +275,14 @@ func (s *Service) tmdbTV(ctx context.Context, from, to *time.Time) []Item {
 			Title:         result.TitleText(),
 			TitleOriginal: text(result.OriginalTitleText()),
 			Poster:        result.Poster(),
-			AirsAt:        result.FirstAirDate + "T00:00:00.000Z",
+			Season:        jsonx.Ptr(1.0),
+			Episode:       jsonx.Ptr(1.0),
+			AirsAt:        result.FirstAirDate,
 		}
 
 		if next, nextErr := s.tmdb.NextEpisode(ctx, result.ID); nextErr == nil && next != nil && next.AirDate != "" {
 			item.Event = "episode"
-			item.AirsAt = next.AirDate + "T00:00:00.000Z"
+			item.AirsAt = next.AirDate
 			item.Season = jsonx.Ptr(next.SeasonNumber)
 			item.Episode = jsonx.Ptr(next.EpisodeNumber)
 		}
@@ -291,7 +303,7 @@ func (s *Service) tmdbDorama(ctx context.Context, from, to *time.Time) []Item {
 	}, 1)
 	if err == nil {
 		for _, result := range premieres.Results {
-			if result.ID <= 0 || result.TitleText() == "" {
+			if result.ID <= 0 || tmdbJunk(result) {
 				continue
 			}
 			seen[result.ID] = true
@@ -304,7 +316,9 @@ func (s *Service) tmdbDorama(ctx context.Context, from, to *time.Time) []Item {
 				Title:         result.TitleText(),
 				TitleOriginal: text(result.OriginalTitleText()),
 				Poster:        result.Poster(),
-				AirsAt:        result.FirstAirDate + "T00:00:00.000Z",
+				Season:        jsonx.Ptr(1.0),
+				Episode:       jsonx.Ptr(1.0),
+				AirsAt:        result.FirstAirDate,
 				Country:       text("KR"),
 			})
 		}
@@ -321,7 +335,7 @@ func (s *Service) tmdbDorama(ctx context.Context, from, to *time.Time) []Item {
 			break
 		}
 		for _, result := range found.Results {
-			if result.ID > 0 && !seen[result.ID] && result.TitleText() != "" {
+			if result.ID > 0 && !seen[result.ID] && !tmdbJunk(result) {
 				seen[result.ID] = true
 				ongoing = append(ongoing, result)
 			}
@@ -350,7 +364,7 @@ func (s *Service) tmdbDorama(ctx context.Context, from, to *time.Time) []Item {
 				Poster:        result.Poster(),
 				Season:        jsonx.Ptr(next.SeasonNumber),
 				Episode:       jsonx.Ptr(next.EpisodeNumber),
-				AirsAt:        next.AirDate + "T00:00:00.000Z",
+				AirsAt:        next.AirDate,
 				Country:       text("KR"),
 			}
 			mu.Lock()
@@ -383,6 +397,55 @@ func dateString(value *time.Time) string {
 		return ""
 	}
 	return value.UTC().Format("2006-01-02")
+}
+
+func dayOf(value string) string {
+	if len(value) >= 10 {
+		return value[:10]
+	}
+	return value
+}
+
+func providerRank(provider string) int {
+	if provider == "kodik" {
+		return 0
+	}
+	return 1
+}
+
+// Same title on the same day is one release; the list is already sorted with
+// Kodik first, so its richer entry survives.
+func dedupe(items []Item) []Item {
+	seen := make(map[string]bool, len(items))
+	out := items[:0]
+	for _, item := range items {
+		key := strings.ToLower(strings.TrimSpace(item.Title)) + "|" + dayOf(item.AirsAt)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, item)
+	}
+	return out
+}
+
+var nonScriptedTVGenres = map[float64]bool{
+	10763: true, // news
+	10764: true, // reality
+	10766: true, // soap
+	10767: true, // talk
+}
+
+func tmdbJunk(result tmdb.Result) bool {
+	if result.PosterPath == "" || !catalog.IsLocalizedText(result.TitleText()) {
+		return true
+	}
+	for _, id := range result.GenreIDs {
+		if nonScriptedTVGenres[id] {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) attachAvailability(ctx context.Context, items []Item) {
@@ -440,6 +503,9 @@ func filterWindow(items []Item, from, to *time.Time) []Item {
 	filtered := make([]Item, 0, len(items))
 	for _, item := range items {
 		airsAt, err := time.Parse(time.RFC3339, item.AirsAt)
+		if err != nil {
+			airsAt, err = time.Parse("2006-01-02", item.AirsAt)
+		}
 		if err != nil {
 			continue
 		}

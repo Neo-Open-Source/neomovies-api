@@ -37,6 +37,14 @@ func (noopRepository) DocsByKeys(context.Context, []string) (map[string]store.Se
 	return map[string]store.SearchHit{}, nil
 }
 
+func TestAvailabilityKeySeparatesMovieAndTVWithSameTMDBID(t *testing.T) {
+	movie := candidate{Kind: KindMovie, TMDBID: jsonx.Ptr(873.0)}
+	tv := candidate{Kind: KindTV, TMDBID: jsonx.Ptr(873.0)}
+	if availabilityKey(movie) == availabilityKey(tv) {
+		t.Fatalf("movie and tv share availability key %q", availabilityKey(movie))
+	}
+}
+
 func TestAllohaIsCheckedWhenKodikMissesAnime(t *testing.T) {
 	kodikServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"results":[]}`)
@@ -121,5 +129,43 @@ func TestAnimeFallsBackToKodikByMalID(t *testing.T) {
 	}
 	if payloads[0].Key != "shikimori_37786" {
 		t.Errorf("key = %q, want shikimori_37786", payloads[0].Key)
+	}
+}
+
+func TestKodikPayloadPicksMatchingMovie(t *testing.T) {
+	kodikServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("shikimori_id") == "11977" {
+			io.WriteString(w, `{"results":[
+				{"id":"movie-2","title":"Волшебница Мадока Магика 2","title_orig":"Gekijou-ban Mahou Shoujo Madoka Magica: Kouhen Eien no monogatari","type":"anime","year":2012,"shikimori_id":"11977","kinopoisk_id":"687442","link":"//kodik/2","material_data":{"poster_url":"https://img/2.jpg"}},
+				{"id":"movie-1","title":"Волшебница Мадока Магика: Начало истории","title_orig":"Gekijou-ban Mahou Shoujo Madoka Magica: Zenpen Hajimari no monogatari","type":"anime","year":2012,"shikimori_id":"11977","kinopoisk_id":"687440","link":"//kodik/1","material_data":{"poster_url":"https://img/1.jpg"}}
+			]}`)
+			return
+		}
+		io.WriteString(w, `{"results":[]}`)
+	}))
+	t.Cleanup(kodikServer.Close)
+
+	service := NewService(Providers{
+		Kodik: kodik.New("token", kodikServer.URL),
+	}, noopRepository{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	item := candidate{
+		Kind:          KindAnime,
+		ShikimoriID:   jsonx.Ptr(11977.0),
+		Title:         "Девочка-волшебница Мадока★Волшебный фильм 1: История начала",
+		TitleOriginal: text("Mahou Shoujo Madoka★Magica Movie 1: Hajimari no Monogatari"),
+		Year:          jsonx.Ptr(2012),
+		Aliases:       []string{"Mahou Shoujo Madoka★Magica Movie 1: Hajimari no Monogatari"},
+	}
+
+	payload, err := service.kodikPayload(context.Background(), item)
+	if err != nil {
+		t.Fatalf("payload: %v", err)
+	}
+	if payload == nil || payload.Kodik == nil || payload.Kodik.ID != "movie-1" {
+		t.Fatalf("payload = %+v, want movie-1", payload)
+	}
+	if payload.Kodik.KPID == nil || *payload.Kodik.KPID != 687440 {
+		t.Errorf("kp = %v, want 687440", payload.Kodik.KPID)
 	}
 }

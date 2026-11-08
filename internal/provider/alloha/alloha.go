@@ -89,14 +89,31 @@ type detailResponse struct {
 }
 
 func (c *Client) Detail(ctx context.Context, params DetailParams) (*RawItem, error) {
-	selector := detailSelector(params)
-	if selector == "" {
+	selectors := detailSelectors(params)
+	if len(selectors) == 0 {
 		return nil, nil
 	}
 	if c.Token == "" {
 		return nil, errors.New("ALLOHA_TOKEN is not configured")
 	}
 
+	var firstErr error
+	for _, selector := range selectors {
+		item, err := c.detail(ctx, selector)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if item != nil {
+			return item, nil
+		}
+	}
+	return nil, firstErr
+}
+
+func (c *Client) detail(ctx context.Context, selector string) (*RawItem, error) {
 	if err := c.sem.Acquire(ctx, 1); err != nil {
 		return nil, err
 	}
@@ -114,18 +131,21 @@ func (c *Client) Detail(ctx context.Context, params DetailParams) (*RawItem, err
 	return payload.Data, nil
 }
 
-func detailSelector(params DetailParams) string {
-	switch {
-	case params.TokenMovie != nil && *params.TokenMovie != "":
-		return "token_movie=" + url.QueryEscape(*params.TokenMovie)
-	case params.KPID != nil && *params.KPID > 0:
-		return "kp=" + jsonx.Format(*params.KPID)
-	case params.IMDBID != nil && *params.IMDBID != "":
-		return "imdb=" + url.QueryEscape(*params.IMDBID)
-	case params.TMDBID != nil && *params.TMDBID > 0:
-		return "tmdb=" + jsonx.Format(*params.TMDBID)
+func detailSelectors(params DetailParams) []string {
+	selectors := []string{}
+	if params.TokenMovie != nil && *params.TokenMovie != "" {
+		selectors = append(selectors, "token_movie="+url.QueryEscape(*params.TokenMovie))
 	}
-	return ""
+	if params.KPID != nil && *params.KPID > 0 {
+		selectors = append(selectors, "kp="+jsonx.Format(*params.KPID))
+	}
+	if params.IMDBID != nil && *params.IMDBID != "" {
+		selectors = append(selectors, "imdb="+url.QueryEscape(*params.IMDBID))
+	}
+	if params.TMDBID != nil && *params.TMDBID > 0 {
+		selectors = append(selectors, "tmdb="+jsonx.Format(*params.TMDBID))
+	}
+	return selectors
 }
 
 type Client struct {

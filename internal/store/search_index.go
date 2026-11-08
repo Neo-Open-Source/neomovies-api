@@ -5,18 +5,21 @@ import (
 	"database/sql"
 	"strings"
 	"unicode"
+
+	"openruntimes/handler/internal/platform/translit"
 )
 
 type SearchDoc struct {
-	Key       string
-	TMDBID    *float64
-	Kind      string
-	Title     string
-	Terms     []string
-	Votes     float64
-	Available bool
-	Payload   []byte
-	UpdatedAt string
+	Key         string
+	TMDBID      *float64
+	Kind        string
+	Title       string
+	Terms       []string
+	Votes       float64
+	Available   bool
+	Payload     []byte
+	UpdatedAt   string
+	ReleaseDate *string
 }
 
 type SearchHit struct {
@@ -57,14 +60,14 @@ func (s *Store) SaveSearchDocs(ctx context.Context, docs []SearchDoc) error {
 			available = 1
 		}
 
-		docValues = append(docValues, "(?,?,?,?,?,?,?,?,?)")
+		docValues = append(docValues, "(?,?,?,?,?,?,?,?,?,?)")
 		docArgs = append(docArgs,
 			doc.Key, doc.TMDBID, doc.Kind, doc.Title, doc.Votes, available,
-			string(doc.Payload), value, doc.UpdatedAt,
+			string(doc.Payload), value, doc.UpdatedAt, doc.ReleaseDate,
 		)
 	}
 
-	upsert := `INSERT INTO search_docs (key, tmdb_id, kind, title, votes, available, payload, terms, updated_at)
+	upsert := `INSERT INTO search_docs (key, tmdb_id, kind, title, votes, available, payload, terms, updated_at, release_date)
 		VALUES ` + strings.Join(docValues, ",") + `
 		ON CONFLICT(key) DO UPDATE SET
 			tmdb_id = excluded.tmdb_id,
@@ -74,7 +77,8 @@ func (s *Store) SaveSearchDocs(ctx context.Context, docs []SearchDoc) error {
 			available = excluded.available,
 			payload = excluded.payload,
 			terms = excluded.terms,
-			updated_at = excluded.updated_at`
+			updated_at = excluded.updated_at,
+			release_date = excluded.release_date`
 	if _, err := tx.ExecContext(ctx, upsert, docArgs...); err != nil {
 		return err
 	}
@@ -158,10 +162,16 @@ func (s *Store) SearchDocs(ctx context.Context, tokens []string, title, kind str
 	query := `SELECT d.key, d.title, d.terms, d.payload, d.available
 		FROM search_fts JOIN search_docs d ON d.key = search_fts.key
 		WHERE ` + where + `
-		ORDER BY CASE WHEN d.title = ? THEN 0 WHEN d.title LIKE ? THEN 1 ELSE 2 END,
-			bm25(search_fts), d.votes DESC, d.available DESC
+		ORDER BY CASE
+				WHEN d.title = ? THEN 0
+				WHEN d.title LIKE ? THEN 1
+				WHEN d.title LIKE ? THEN 2
+				WHEN d.title LIKE ? THEN 3
+				ELSE 4
+			END,
+			d.release_date IS NULL, d.release_date ASC, bm25(search_fts), d.votes DESC, d.available DESC
 		LIMIT ? OFFSET ?`
-	args = append(args, title, title+"%", limit*3, offset)
+	args = append(args, title, title+"%", "%"+title+"%", "%"+russianStem(title)+"%", limit*3, offset)
 
 	hits, err := s.queryHits(ctx, query, args...)
 	if err != nil || len(hits) == 0 {
@@ -190,7 +200,7 @@ func (s *Store) SearchDocs(ctx context.Context, tokens []string, title, kind str
 
 func ftsExpression(tokens []string) string {
 	parts := make([]string, 0, len(tokens))
-	for index, token := range tokens {
+	for _, token := range tokens {
 		cleaned := strings.Map(func(symbol rune) rune {
 			if unicode.IsLetter(symbol) || unicode.IsDigit(symbol) || symbol == '_' {
 				return symbol
@@ -200,13 +210,58 @@ func ftsExpression(tokens []string) string {
 		if cleaned == "" {
 			continue
 		}
-		if index == len(tokens)-1 {
-			parts = append(parts, `"`+cleaned+`"*`)
+		cleaned = russianStem(cleaned)
+		variants := []string{cleaned}
+		if translit.HasCyrillic(cleaned) {
+			if latin := translit.Latin(cleaned); latin != cleaned && latin != "" {
+				variants = append(variants, latin)
+				if strings.Contains(latin, "k") {
+					variants = append(variants, strings.ReplaceAll(latin, "k", "c"))
+				}
+			}
+		} else if cyrillic := translit.Cyrillic(cleaned); cyrillic != cleaned && cyrillic != "" {
+			variants = append(variants, cyrillic)
+		}
+
+		group := make([]string, 0, len(variants))
+		for _, variant := range variants {
+			group = append(group, `"`+variant+`"*`)
+		}
+		if len(group) == 1 {
+			parts = append(parts, group[0])
 			continue
 		}
-		parts = append(parts, `"`+cleaned+`"`)
+		parts = append(parts, "("+strings.Join(group, " OR ")+")")
 	}
 	return strings.Join(parts, " AND ")
+}
+
+func russianStem(value string) string {
+	runes := []rune(value)
+	if len(runes) < 5 {
+		return value
+	}
+	for _, symbol := range runes {
+		if symbol < 'а' || symbol > 'я' {
+			return value
+		}
+	}
+
+	endings := []string{
+		"иями", "ями", "ами", "ов", "ев", "ий", "ый", "ая", "ое", "ие", "ые",
+		"ой", "ей", "ам", "ям", "ах", "ях", "ом", "ем", "ую", "юю", "ия", "ья",
+		"и", "ы", "а", "е", "у", "ю", "я", "ь",
+	}
+	for _, ending := range endings {
+		if !strings.HasSuffix(value, ending) {
+			continue
+		}
+		trimmed := runes[:len(runes)-len([]rune(ending))]
+		if len(trimmed) >= 4 {
+			return string(trimmed)
+		}
+	}
+	return value
 }
 
 func (s *Store) queryHits(ctx context.Context, query string, args ...any) ([]SearchHit, error) {

@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS search_docs (
 	available INTEGER NOT NULL DEFAULT 0,
 	payload TEXT NOT NULL,
 	terms TEXT NOT NULL DEFAULT '',
-	updated_at TEXT NOT NULL
+	updated_at TEXT NOT NULL,
+	release_date TEXT
 );
 CREATE INDEX IF NOT EXISTS search_docs_kind ON search_docs(kind);
 CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
@@ -182,6 +183,10 @@ func (s *Store) migrate(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `ALTER TABLE availability ADD COLUMN version INTEGER NOT NULL DEFAULT 0`); err != nil &&
 		!strings.Contains(err.Error(), "duplicate column") {
 		return fmt.Errorf("migrate availability version: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `ALTER TABLE search_docs ADD COLUMN release_date TEXT`); err != nil &&
+		!strings.Contains(err.Error(), "duplicate column") {
+		return fmt.Errorf("migrate release_date: %w", err)
 	}
 	if err := s.alignFTSRowIDs(ctx); err != nil {
 		return err

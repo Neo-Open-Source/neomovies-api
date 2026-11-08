@@ -16,6 +16,13 @@ const (
 	requestTimeout  = 8 * time.Second
 )
 
+type Genre struct {
+	ID      float64 `json:"id"`
+	Name    string  `json:"name"`
+	Russian string  `json:"russian"`
+	Kind    string  `json:"kind"`
+}
+
 type Result struct {
 	ID       float64  `json:"id"`
 	Name     string   `json:"name"`
@@ -26,10 +33,24 @@ type Result struct {
 	AiredOn  string   `json:"aired_on"`
 	English  []string `json:"english"`
 	Japanese []string `json:"japanese"`
+	Genres   []Genre  `json:"genres"`
 	Image    struct {
 		Original string `json:"original"`
 		Preview  string `json:"preview"`
 	} `json:"image"`
+}
+
+func (r Result) GenreNames() []string {
+	names := make([]string, 0, len(r.Genres))
+	for _, genre := range r.Genres {
+		if genre.Kind != "" && genre.Kind != "genre" {
+			continue
+		}
+		if genre.Name != "" {
+			names = append(names, genre.Name)
+		}
+	}
+	return names
 }
 
 func (r Result) Title() string {
@@ -115,6 +136,52 @@ func (c *Client) ByStudio(ctx context.Context, studioID float64, page, limit int
 	values.Set("studio", strconv.FormatFloat(studioID, 'f', 0, 64))
 	values.Set("order", "popularity")
 	return c.fetch(ctx, values)
+}
+
+type Character struct {
+	ID      float64 `json:"id"`
+	Name    string  `json:"name"`
+	Russian string  `json:"russian"`
+	Image   struct {
+		Original string `json:"original"`
+		Preview  string `json:"preview"`
+	} `json:"image"`
+}
+
+type CharacterRole struct {
+	Character Character `json:"character"`
+	Roles     []string  `json:"roles"`
+	Person    *struct {
+		ID      float64 `json:"id"`
+		Name    string  `json:"name"`
+		Russian string  `json:"russian"`
+	} `json:"person"`
+}
+
+func (c *Client) Anime(ctx context.Context, animeID float64) (Result, error) {
+	var result Result
+	request := httpx.Request{
+		URL:     c.apiBase() + "/animes/" + strconv.FormatFloat(animeID, 'f', 0, 64),
+		Timeout: requestTimeout,
+		Headers: map[string]string{"User-Agent": UserAgent},
+	}
+	if err := c.http.FetchJSON(ctx, request, &result); err != nil {
+		return Result{}, err
+	}
+	return result, nil
+}
+
+func (c *Client) Characters(ctx context.Context, animeID float64) ([]CharacterRole, error) {
+	var roles []CharacterRole
+	request := httpx.Request{
+		URL:     c.apiBase() + "/animes/" + strconv.FormatFloat(animeID, 'f', 0, 64) + "/roles",
+		Timeout: requestTimeout,
+		Headers: map[string]string{"User-Agent": UserAgent},
+	}
+	if err := c.http.FetchJSON(ctx, request, &roles); err != nil {
+		return nil, err
+	}
+	return roles, nil
 }
 
 func (c *Client) apiBase() string {

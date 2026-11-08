@@ -285,3 +285,45 @@ func TestDeleteSearchDocsRemovesIndexRows(t *testing.T) {
 		t.Errorf("kept doc does not match: %+v", hits)
 	}
 }
+
+func TestSearchDocsStemsRussianInflections(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.SaveSearchDocs(ctx, []SearchDoc{{
+		Key: "shikimori_1", Kind: "anime", Title: "фильм",
+		Terms:   []string{"девочка", "волшебница", "история", "восстания"},
+		Payload: []byte(`{}`),
+	}}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	hits, err := store.SearchDocs(ctx, []string{"восстание"}, "", "", 10, 0)
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("hits = %d, want 1 for the inflected form", len(hits))
+	}
+}
+
+func TestSearchDocsMatchesCyrillicQueryToLatinTitle(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.SaveSearchDocs(ctx, []SearchDoc{{
+		Key: "shikimori_38256", Kind: "anime", Title: "записи о магии",
+		Terms:   []string{"magia", "record", "mahou", "shoujo", "madoka", "magica", "gaiden"},
+		Payload: []byte(`{}`),
+	}}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	hits, err := store.SearchDocs(ctx, []string{"мадока"}, "", "", 10, 0)
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("hits = %d, want 1 via transliteration", len(hits))
+	}
+}

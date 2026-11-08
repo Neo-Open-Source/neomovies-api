@@ -16,6 +16,7 @@ import (
 	"openruntimes/handler/internal/catalog"
 	"openruntimes/handler/internal/platform/jsonx"
 	"openruntimes/handler/internal/provider/kinopoisk"
+	"openruntimes/handler/internal/provider/shikimori"
 	"openruntimes/handler/internal/provider/tmdb"
 	"openruntimes/handler/internal/store"
 )
@@ -25,23 +26,42 @@ const (
 	backdropSize = "w1280"
 	profileSize  = "w185"
 	stillSize    = "w300"
+	logoSize     = "w500"
 
 	availabilityConcurrency = 4
+	relatedMinVotes         = 5
 )
+
+func localizedTitle(title string) bool {
+	for _, char := range title {
+		if (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z') || (char >= 'А' && char <= 'я') || char == 'Ё' || char == 'ё' {
+			return true
+		}
+	}
+	return false
+}
 
 type Service struct {
 	tmdb        *tmdb.Client
 	kinopoisk   *kinopoisk.Client
+	shikimori   *shikimori.Client
 	catalog     *catalog.Service
 	collections *cache.Memory[[]Collection]
+	details     *cache.Memory[Item]
+	credits     *cache.Memory[Credits]
+	characters  *cache.Memory[[]Character]
 }
 
-func New(tmdbClient *tmdb.Client, kinopoiskClient *kinopoisk.Client, catalogService *catalog.Service) *Service {
+func New(tmdbClient *tmdb.Client, kinopoiskClient *kinopoisk.Client, shikimoriClient *shikimori.Client, catalogService *catalog.Service) *Service {
 	return &Service{
 		tmdb:        tmdbClient,
 		kinopoisk:   kinopoiskClient,
+		shikimori:   shikimoriClient,
 		catalog:     catalogService,
 		collections: cache.NewMemory[[]Collection](10*time.Minute, 1),
+		details:     cache.NewMemory[Item](time.Minute, 500),
+		credits:     cache.NewMemory[Credits](10*time.Minute, 500),
+		characters:  cache.NewMemory[[]Character](30*time.Minute, 500),
 	}
 }
 
@@ -80,9 +100,13 @@ type Item struct {
 
 	IMDBID         *string  `json:"imdbId"`
 	KPID           *float64 `json:"kpId"`
+	ShikimoriID    *float64 `json:"shikimoriId,omitempty"`
 	Available      bool     `json:"available"`
 	Providers      []string `json:"providers"`
 	CatalogKey     *string  `json:"catalogKey"`
+	AgeRating      *string  `json:"ageRating"`
+	Logo           *string  `json:"logo"`
+	Logos          []string `json:"logos"`
 	ProviderRating *float64 `json:"providerRating"`
 	ProviderVotes  *float64 `json:"providerVotes"`
 }
@@ -112,6 +136,10 @@ func (s *Service) Detail(ctx context.Context, mediaType string, id float64) (Ite
 	if mediaType != "movie" && mediaType != "tv" {
 		return Item{}, errors.New("type must be movie or tv")
 	}
+	cacheKey := mediaType + ":" + strconv.FormatFloat(id, 'f', 0, 64)
+	if cached, ok := s.details.Get(cacheKey); ok {
+		return cached, nil
+	}
 
 	detail, err := s.tmdb.Detail(ctx, mediaType, id)
 	if err != nil {
@@ -120,12 +148,30 @@ func (s *Service) Detail(ctx context.Context, mediaType string, id float64) (Ite
 
 	item := s.baseItem(mediaType, detail)
 	s.attachAvailability(ctx, mediaType, detail, &item)
+	if certification, err := s.tmdb.Certification(ctx, mediaType, detail.ID); err == nil && certification != nil {
+		item.AgeRating = catalog.NormalizeAgeRating(*certification)
+	}
+	if logos, err := s.tmdb.Logos(ctx, mediaType, detail.ID); err == nil {
+		for _, logo := range logos {
+			if url := imageURL(logo, logoSize); url != nil {
+				item.Logos = append(item.Logos, *url)
+			}
+		}
+		if len(item.Logos) > 0 {
+			item.Logo = &item.Logos[0]
+		}
+	}
+	s.details.Set(cacheKey, item)
 	return item, nil
 }
 
 func (s *Service) Credits(ctx context.Context, mediaType string, id float64) (Credits, error) {
 	if mediaType != "movie" && mediaType != "tv" {
 		return Credits{}, errors.New("type must be movie or tv")
+	}
+	cacheKey := mediaType + ":" + strconv.FormatFloat(id, 'f', 0, 64)
+	if cached, ok := s.credits.Get(cacheKey); ok {
+		return cached, nil
 	}
 
 	credits, err := s.tmdb.Credits(ctx, mediaType, id)
@@ -152,6 +198,7 @@ func (s *Service) Credits(ctx context.Context, mediaType string, id float64) (Cr
 			Profile:    imageURL(member.ProfilePath, profileSize),
 		})
 	}
+	s.credits.Set(cacheKey, result)
 	return result, nil
 }
 
@@ -423,6 +470,11 @@ func (s *Service) listFromPage(ctx context.Context, mediaType string, payload tm
 	items := make([]ListItem, 0, len(payload.Results))
 	for _, result := range payload.Results {
 		if result.ID <= 0 || result.TitleText() == "" {
+			continue
+		}
+		// TMDB related/recommendations pages contain stub entries (no poster,
+		// near-zero votes) and untranslated CJK titles; they read as junk.
+		if result.PosterPath == "" || result.VoteCount < relatedMinVotes || !localizedTitle(result.TitleText()) {
 			continue
 		}
 

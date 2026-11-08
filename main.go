@@ -73,7 +73,7 @@ func build(ctx context.Context) (http.Handler, error) {
 	service := catalog.NewService(providers, db, logger)
 	reader := pages.NewReader(db, redis, logger)
 	player := playback.New(providers.Alloha, providers.Kodik)
-	mediaService := media.New(providers.TMDB, providers.Kinopoisk, service)
+	mediaService := media.New(providers.TMDB, providers.Kinopoisk, providers.Shikimori, service)
 	calendarService := calendar.New(cfg.Kodik.CalendarURL, providers.TMDB, service)
 	accountService := account.New(db, cfg.NeoID, cfg.Auth, service)
 	storageService := storage.New(cfg.R2)

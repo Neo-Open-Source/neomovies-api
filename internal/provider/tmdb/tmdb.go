@@ -18,21 +18,22 @@ const (
 )
 
 type Result struct {
-	ID            float64 `json:"id"`
-	MediaType     string  `json:"media_type"`
-	Title         string  `json:"title"`
-	Name          string  `json:"name"`
-	OriginalTitle string  `json:"original_title"`
-	OriginalName  string  `json:"original_name"`
-	Overview      string  `json:"overview"`
-	ReleaseDate   string  `json:"release_date"`
-	FirstAirDate  string  `json:"first_air_date"`
-	VoteAverage   float64 `json:"vote_average"`
-	VoteCount     float64 `json:"vote_count"`
-	Popularity    float64 `json:"popularity"`
-	PosterPath    string  `json:"poster_path"`
-	BackdropPath  string  `json:"backdrop_path"`
-	Language      string  `json:"original_language"`
+	ID            float64   `json:"id"`
+	MediaType     string    `json:"media_type"`
+	Title         string    `json:"title"`
+	Name          string    `json:"name"`
+	OriginalTitle string    `json:"original_title"`
+	OriginalName  string    `json:"original_name"`
+	Overview      string    `json:"overview"`
+	ReleaseDate   string    `json:"release_date"`
+	FirstAirDate  string    `json:"first_air_date"`
+	VoteAverage   float64   `json:"vote_average"`
+	VoteCount     float64   `json:"vote_count"`
+	Popularity    float64   `json:"popularity"`
+	PosterPath    string    `json:"poster_path"`
+	BackdropPath  string    `json:"backdrop_path"`
+	Language      string    `json:"original_language"`
+	GenreIDs      []float64 `json:"genre_ids"`
 }
 
 func (r Result) Kind() string {
@@ -128,6 +129,10 @@ func (c *Client) Popular(ctx context.Context, media string, page int) ([]Result,
 
 func (c *Client) TopRated(ctx context.Context, media string, page int) ([]Result, error) {
 	return c.fetch(ctx, "/"+media+"/top_rated", listValues(page), media)
+}
+
+func (c *Client) Trending(ctx context.Context, media, window string, page int) ([]Result, error) {
+	return c.fetch(ctx, "/trending/"+media+"/"+window, listValues(page), media)
 }
 
 func (c *Client) DiscoverKoreanTV(ctx context.Context, sortBy string, page int) ([]Result, error) {

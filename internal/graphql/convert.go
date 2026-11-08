@@ -38,6 +38,7 @@ func int32Value(value *int) *int32 {
 }
 
 func toCard(item catalog.Card) *card {
+	item = catalog.NormalizeCard(item)
 	return &card{
 		Key:           item.Key,
 		Kind:          string(item.Kind),
@@ -45,15 +46,22 @@ func toCard(item catalog.Card) *card {
 		KPID:          item.KPID,
 		IMDBID:        item.IMDBID,
 		ShikimoriID:   item.ShikimoriID,
+		AniListID:     item.AniListID,
+		MALID:         item.MALID,
+		AniListRating: item.AniListRating,
+		AniListVotes:  item.AniListVotes,
 		Title:         item.Title,
 		TitleOriginal: item.TitleOriginal,
 		Year:          int32Value(item.Year),
-		Poster:        item.Poster,
+		ReleaseDate:   item.ReleaseDate,
+		Poster:        catalog.CanonicalPoster(item.Poster),
 		Description:   item.Description,
 		Rating:        item.Rating,
 		Votes:         item.Votes,
 		Genres:        nonNil(item.Genres),
+		GenresRu:      nonNil(item.GenresRu),
 		Tags:          nonNil(item.Tags),
+		TagsRu:        nonNil(item.TagsRu),
 		Countries:     nonNil(item.Countries),
 		Studios:       nonNil(item.Studios),
 		Status:        statusText(item.Status),
@@ -61,6 +69,7 @@ func toCard(item catalog.Card) *card {
 		Episodes:      item.Episodes,
 		LastSeason:    item.LastSeason,
 		LastEpisode:   item.LastEpisode,
+		AgeRating:     item.AgeRating,
 		Available:     item.Available,
 	}
 }
@@ -118,12 +127,51 @@ func toMedia(item media.Item) *mediaItem {
 		Seasons:          seasons,
 		IMDBID:           item.IMDBID,
 		KPID:             item.KPID,
+		ShikimoriID:      item.ShikimoriID,
 		Available:        item.Available,
 		Providers:        nonNil(item.Providers),
 		CatalogKey:       item.CatalogKey,
+		AgeRating:        item.AgeRating,
+		Logo:             item.Logo,
+		Logos:            nonNil(item.Logos),
 		ProviderRating:   item.ProviderRating,
 		ProviderVotes:    item.ProviderVotes,
 	}
+}
+
+func toCharacters(raw []media.Character) []*mediaCharacter {
+	characters := make([]*mediaCharacter, 0, len(raw))
+	for _, value := range raw {
+		characters = append(characters, &mediaCharacter{
+			ID:          value.ID,
+			Name:        value.Name,
+			NameRussian: value.NameRussian,
+			Image:       value.Image,
+			Role:        value.Role,
+			Seiyuu:      nonNil(value.Seiyuu),
+		})
+	}
+	return characters
+}
+
+func toCredits(raw media.Credits) *credits {
+	out := &credits{
+		Cast: make([]castMember, 0, len(raw.Cast)),
+		Crew: make([]crewMember, 0, len(raw.Crew)),
+	}
+	for _, member := range raw.Cast {
+		out.Cast = append(out.Cast, castMember{
+			ID: member.ID, Name: member.Name, Character: member.Character,
+			Profile: member.Profile, Order: member.Order,
+		})
+	}
+	for _, member := range raw.Crew {
+		out.Crew = append(out.Crew, crewMember{
+			ID: member.ID, Name: member.Name, Job: member.Job,
+			Department: member.Department, Profile: member.Profile,
+		})
+	}
+	return out
 }
 
 func toPlayback(item playback.Media) *playbackMedia {
@@ -235,7 +283,7 @@ func toCollectionPage(page media.CollectionPage) *collectionPage {
 			Title:         item.Title,
 			TitleOriginal: item.TitleOriginal,
 			Year:          item.Year,
-			Poster:        item.Poster,
+			Poster:        catalog.CanonicalPoster(item.Poster),
 			Rating:        item.Rating,
 			Genres:        nonNil(item.Genres),
 			Available:     item.Available,

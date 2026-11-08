@@ -69,6 +69,7 @@ type KodikSnapshot struct {
 	Tags          []string                   `json:"tags"`
 	Countries     []string                   `json:"countries"`
 	Studios       []string                   `json:"studios"`
+	AgeRating     *string                    `json:"ageRating,omitempty"`
 	Status        *Status                    `json:"status"`
 	Ratings       Metrics                    `json:"ratings"`
 	Votes         Metrics                    `json:"votes"`
@@ -101,6 +102,7 @@ type Record struct {
 	Tags          []string        `json:"tags"`
 	Countries     []string        `json:"countries"`
 	Studios       []string        `json:"studios"`
+	AgeRating     *string         `json:"ageRating,omitempty"`
 	Status        *Status         `json:"status"`
 	Rating        Metrics         `json:"rating"`
 	Votes         Metrics         `json:"votes"`
@@ -119,26 +121,34 @@ type Record struct {
 type Card struct {
 	Key           string   `json:"key"`
 	Kind          Kind     `json:"kind"`
-	TMDBID        *float64 `json:"tmdbId"`
-	KPID          *float64 `json:"kpId"`
-	IMDBID        *string  `json:"imdbId"`
+	TMDBID        *float64 `json:"tmdbId,omitempty"`
+	KPID          *float64 `json:"kpId,omitempty"`
+	IMDBID        *string  `json:"imdbId,omitempty"`
 	ShikimoriID   *float64 `json:"shikimoriId,omitempty"`
+	AniListID     *float64 `json:"anilistId,omitempty"`
+	MALID         *float64 `json:"malId,omitempty"`
+	AniListRating *float64 `json:"anilistRating,omitempty"`
+	AniListVotes  *float64 `json:"anilistVotes,omitempty"`
 	Title         string   `json:"title"`
-	TitleOriginal *string  `json:"titleOriginal"`
-	Year          *int     `json:"year"`
-	Poster        *string  `json:"poster"`
-	Description   *string  `json:"description"`
-	Rating        *float64 `json:"rating"`
-	Votes         *float64 `json:"votes"`
-	Genres        []string `json:"genres"`
-	Tags          []string `json:"tags"`
-	Countries     []string `json:"countries"`
-	Studios       []string `json:"studios"`
-	Status        *Status  `json:"status"`
-	Seasons       *float64 `json:"seasons"`
-	Episodes      *float64 `json:"episodes"`
-	LastSeason    *float64 `json:"lastSeason"`
-	LastEpisode   *float64 `json:"lastEpisode"`
+	TitleOriginal *string  `json:"titleOriginal,omitempty"`
+	Year          *int     `json:"year,omitempty"`
+	ReleaseDate   *string  `json:"releaseDate,omitempty"`
+	Poster        *string  `json:"poster,omitempty"`
+	Description   *string  `json:"description,omitempty"`
+	Rating        *float64 `json:"rating,omitempty"`
+	Votes         *float64 `json:"votes,omitempty"`
+	Genres        []string `json:"genres,omitempty"`
+	GenresRu      []string `json:"genresRu,omitempty"`
+	Tags          []string `json:"tags,omitempty"`
+	TagsRu        []string `json:"tagsRu,omitempty"`
+	Countries     []string `json:"countries,omitempty"`
+	Studios       []string `json:"studios,omitempty"`
+	AgeRating     *string  `json:"ageRating,omitempty"`
+	Status        *Status  `json:"status,omitempty"`
+	Seasons       *float64 `json:"seasons,omitempty"`
+	Episodes      *float64 `json:"episodes,omitempty"`
+	LastSeason    *float64 `json:"lastSeason,omitempty"`
+	LastEpisode   *float64 `json:"lastEpisode,omitempty"`
 	UpdatedAt     string   `json:"updatedAt"`
 	Available     bool     `json:"available"`
 	Aliases       []string `json:"-"`

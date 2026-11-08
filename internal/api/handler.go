@@ -75,6 +75,7 @@ func NewHandler(service *catalog.Service, pageReader *pages.Reader, player *play
 	router.Get("/api/v1/media/{type}/{id}/season/{season}/episode/{episode}", instance.mediaEpisode)
 	router.Get("/api/v1/calendar", instance.calendarItems)
 	router.Get("/api/v1/calendar/{kind}", instance.calendarKind)
+	router.Get("/api/v1/image", instance.image)
 	router.Get("/api/v1/person/{id}", instance.person)
 	router.Get("/api/v1/person/{id}/credits", instance.personCredits)
 	router.Get("/api/v1/collections", instance.collections)

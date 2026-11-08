@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"context"
+
+	"openruntimes/handler/internal/platform/jsonx"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,7 +26,7 @@ func (s *Service) Search(ctx context.Context, params SearchParams) (*SearchResul
 
 	query := strings.TrimSpace(params.Query)
 	if query == "" {
-		return &SearchResult{Items: []Card{}, Page: page}, nil
+		return &SearchResult{Items: []Card{}, Page: page, GeneratedAt: jsonx.Ptr(NowISO())}, nil
 	}
 
 	cacheKey := strings.Join([]string{query, params.Genre, params.Tag, params.Studio, strconv.Itoa(page), strconv.Itoa(limit), kindString(params.Kind)}, "|")
@@ -64,6 +66,7 @@ func (s *Service) Search(ctx context.Context, params SearchParams) (*SearchResul
 		Page:         page,
 		TotalPages:   totalPages,
 		TotalResults: len(items),
+		GeneratedAt:  jsonx.Ptr(NowISO()),
 	}
 
 	docs := make([]store.SearchDoc, 0, len(items))
@@ -73,7 +76,7 @@ func (s *Service) Search(ctx context.Context, params SearchParams) (*SearchResul
 		}
 		docs = append(docs, SearchDoc(card, NowISO()))
 	}
-	if err := s.repo.SaveSearchDocs(ctx, docs); err != nil {
+	if err := s.saveSearchDocs(ctx, docs); err != nil {
 		s.logger.Warn("index save failed", "err", httpx.Redact(err.Error()))
 	} else {
 		s.index.Clear()
@@ -217,15 +220,16 @@ func wantsAnime(kind *Kind) bool {
 func displayableCards(cards []Card) []Card {
 	filtered := make([]Card, 0, len(cards))
 	for _, card := range cards {
-		if card.Poster != nil && *card.Poster != "" {
-			filtered = append(filtered, card)
+		if card.Poster == nil || *card.Poster == "" || IsNoisyCard(card) {
+			continue
 		}
+		filtered = append(filtered, card)
 	}
 	return filtered
 }
 
 func indexableCard(card Card) bool {
-	if card.Poster == nil || *card.Poster == "" {
+	if card.Poster == nil || *card.Poster == "" || IsNoisyCard(card) {
 		return false
 	}
 	return card.Available || (card.Rating != nil && *card.Rating > 0)

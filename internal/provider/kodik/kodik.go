@@ -74,6 +74,8 @@ type MaterialData struct {
 	ShikimoriVotes    jsonx.Number `json:"shikimori_votes"`
 	MyDramaListRating jsonx.Number `json:"mydramalist_rating"`
 	MyDramaListVotes  jsonx.Number `json:"mydramalist_votes"`
+	RatingMPAA        *string      `json:"rating_mpaa"`
+	MinimalAge        jsonx.Number `json:"minimal_age"`
 }
 
 type RawItem struct {

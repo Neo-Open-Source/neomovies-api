@@ -63,70 +63,99 @@ var genreAliases = map[string]string{
 	"post-apocalyptic":   "post-apocalyptic",
 	"супергерои":         "superhero",
 	"superhero":          "superhero",
-	"пародия":            "parody",
-	"parody":             "parody",
-	"спорт":              "sport",
-	"sport":              "sport",
-	"сенэн":              "shounen",
-	"shounen":            "shounen",
-	"сэйнен":             "seinen",
-	"seinen":             "seinen",
-	"седзё":              "shoujo",
-	"shoujo":             "shoujo",
-	"дзосэй":             "josei",
-	"josei":              "josei",
-	"меха":               "mecha",
-	"mecha":              "mecha",
-	"исэкай":             "isekai",
-	"isekai":             "isekai",
-	"повседневность":     "slice-of-life",
-	"slice of life":      "slice-of-life",
-	"гарем":              "harem",
-	"harem":              "harem",
-	"этти":               "ecchi",
-	"ecchi":              "ecchi",
-	"махо-седзё":         "mahou-shoujo",
-	"mahou shoujo":       "mahou-shoujo",
-	"кодомо":             "kodomo",
-	"kodomo":             "kodomo",
-	"школа":              "school",
-	"school":             "school",
-	"боевые искусства":   "martial-arts",
-	"martial arts":       "martial-arts",
-	"super power":        "super-power",
-	"supernatural":       "supernatural",
-	"мистика":            "mystery",
-	"гэг-юмор":           "gag-humor",
-	"gag humor":          "gag-humor",
-	"сенен":              "seinen",
-	"сенэн-ай":           "shounen-ai",
-	"shounen ai":         "shounen-ai",
-	"седзё-ай":           "shoujo-ai",
-	"shoujo ai":          "shoujo-ai",
-	"психологическое":    "psychological",
-	"psychological":      "psychological",
-	"криминал":           "crime",
-	"crime":              "crime",
-	"биография":          "biography",
-	"biography":          "biography",
-	"мультфильм":         "animation",
-	"мультсериал":        "animation",
-	"animation":          "animation",
-	"ток-шоу":            "talk-show",
-	"talk show":          "talk-show",
-	"реальное тв":        "reality",
-	"reality":            "reality",
-	"церемония":          "ceremony",
-	"новости":            "news",
-	"news":               "news",
-	"концерт":            "concert",
-	"concert":            "concert",
-	"стендап":            "stand-up",
-	"stand-up":           "stand-up",
-	"для взрослых":       "adult",
-	"adult":              "adult",
-	"хентай":             "hentai",
-	"hentai":             "hentai",
+	"юри":                "yuri",
+	"yuri":               "yuri",
+	"яой":                "yaoi",
+	"yaoi":               "yaoi",
+	"сверхъестественное": "supernatural",
+	"исторический":       "history",
+	"взрослые персонажи": "adult-characters",
+	"удостоено наград":   "award-winning",
+	"мифология":          "mythology",
+	"тайна":              "mystery",
+	"политика":           "politics",
+	"медицина":           "medicine",
+	"музыкальный":        "music",
+	"военное":            "military",
+	"самураи":            "samurai",
+	"ниндзя":             "ninja",
+	"космос":             "space",
+	"роботы":             "robots",
+	"вампиры":            "vampires",
+	"демоны":             "demons",
+	"магия":              "magic",
+	"жестокость":         "violence",
+	"выживание":          "survival",
+	"путешествие во времени": "time-travel",
+	"школа-интернат":         "boarding-school",
+	"любовный треугольник":   "love-triangle",
+	"взросление":             "coming-of-age",
+	"антиутопия":             "dystopia",
+	"дзёсэй":                 "josei",
+	"пародия":                "parody",
+	"parody":                 "parody",
+	"спорт":                  "sport",
+	"sport":                  "sport",
+	"сенэн":                  "shounen",
+	"shounen":                "shounen",
+	"сэйнен":                 "seinen",
+	"seinen":                 "seinen",
+	"седзё":                  "shoujo",
+	"shoujo":                 "shoujo",
+	"дзосэй":                 "josei",
+	"josei":                  "josei",
+	"меха":                   "mecha",
+	"mecha":                  "mecha",
+	"исэкай":                 "isekai",
+	"isekai":                 "isekai",
+	"повседневность":         "slice-of-life",
+	"slice of life":          "slice-of-life",
+	"гарем":                  "harem",
+	"harem":                  "harem",
+	"этти":                   "ecchi",
+	"ecchi":                  "ecchi",
+	"махо-седзё":             "mahou-shoujo",
+	"mahou shoujo":           "mahou-shoujo",
+	"кодомо":                 "kodomo",
+	"kodomo":                 "kodomo",
+	"школа":                  "school",
+	"school":                 "school",
+	"боевые искусства":       "martial-arts",
+	"martial arts":           "martial-arts",
+	"super power":            "super-power",
+	"supernatural":           "supernatural",
+	"мистика":                "mystery",
+	"гэг-юмор":               "gag-humor",
+	"gag humor":              "gag-humor",
+	"сенен":                  "seinen",
+	"сенэн-ай":               "shounen-ai",
+	"shounen ai":             "shounen-ai",
+	"седзё-ай":               "shoujo-ai",
+	"shoujo ai":              "shoujo-ai",
+	"психологическое":        "psychological",
+	"psychological":          "psychological",
+	"криминал":               "crime",
+	"crime":                  "crime",
+	"биография":              "biography",
+	"biography":              "biography",
+	"мультфильм":             "animation",
+	"мультсериал":            "animation",
+	"animation":              "animation",
+	"ток-шоу":                "talk-show",
+	"talk show":              "talk-show",
+	"реальное тв":            "reality",
+	"reality":                "reality",
+	"церемония":              "ceremony",
+	"новости":                "news",
+	"news":                   "news",
+	"концерт":                "concert",
+	"concert":                "concert",
+	"стендап":                "stand-up",
+	"stand-up":               "stand-up",
+	"для взрослых":           "adult",
+	"adult":                  "adult",
+	"хентай":                 "hentai",
+	"hentai":                 "hentai",
 }
 
 var countryAliases = map[string]string{
@@ -188,17 +217,21 @@ var countryAliases = map[string]string{
 	"бельгия":                  "BE",
 	"belgium":                  "BE",
 	"швейцария":                "CH",
-	"switzerland":              "CH",
-	"австрия":                  "AT",
-	"austria":                  "AT",
-	"чехия":                    "CZ",
-	"czechia":                  "CZ",
-	"венгрия":                  "HU",
-	"hungary":                  "HU",
-	"аргентина":                "AR",
-	"argentina":                "AR",
-	"юар":                      "ZA",
-	"south africa":             "ZA",
+	"ссср":                     "SU",
+	"soviet union":             "SU",
+	"ussr":                     "SU",
+	"чехословакия":             "CS",
+	"czechoslovakia":           "CS",
+	"югославия":                "YU",
+	"yugoslavia":               "YU",
+	"гдр":                      "DD",
+	"east germany":             "DD",
+	"фрг":                      "DE",
+	"west germany":             "DE",
+	"северная корея":           "KP",
+	"north korea":              "KP",
+	"гонконг":                  "HK",
+	"hong kong":                "HK",
 	"новая зеландия":           "NZ",
 	"new zealand":              "NZ",
 	"ирландия":                 "IE",
@@ -211,6 +244,66 @@ var countryAliases = map[string]string{
 	"israel":                   "IL",
 	"египет":                   "EG",
 	"egypt":                    "EG",
+	"аргентина":                "AR",
+	"argentina":                "AR",
+	"чехия":                    "CZ",
+	"czech republic":           "CZ",
+	"czechia":                  "CZ",
+	"венгрия":                  "HU",
+	"hungary":                  "HU",
+	"румыния":                  "RO",
+	"romania":                  "RO",
+	"болгария":                 "BG",
+	"bulgaria":                 "BG",
+	"сербия":                   "RS",
+	"serbia":                   "RS",
+	"хорватия":                 "HR",
+	"croatia":                  "HR",
+	"словения":                 "SI",
+	"slovenia":                 "SI",
+	"словакия":                 "SK",
+	"slovakia":                 "SK",
+	"исландия":                 "IS",
+	"iceland":                  "IS",
+	"эстония":                  "EE",
+	"estonia":                  "EE",
+	"латвия":                   "LV",
+	"latvia":                   "LV",
+	"литва":                    "LT",
+	"lithuania":                "LT",
+	"беларусь":                 "BY",
+	"belarus":                  "BY",
+	"казахстан":                "KZ",
+	"kazakhstan":               "KZ",
+	"грузия":                   "GE",
+	"georgia":                  "GE",
+	"армения":                  "AM",
+	"armenia":                  "AM",
+	"азербайджан":              "AZ",
+	"azerbaijan":               "AZ",
+	"узбекистан":               "UZ",
+	"uzbekistan":               "UZ",
+	"вьетнам":                  "VN",
+	"vietnam":                  "VN",
+	"индонезия":                "ID",
+	"indonesia":                "ID",
+	"филиппины":                "PH",
+	"philippines":              "PH",
+	"малайзия":                 "MY",
+	"malaysia":                 "MY",
+	"сингапур":                 "SG",
+	"singapore":                "SG",
+	"юар":                      "ZA",
+	"south africa":             "ZA",
+	"колумбия":                 "CO",
+	"colombia":                 "CO",
+	"чили":                     "CL",
+	"chile":                    "CL",
+	"перу":                     "PE",
+	"peru":                     "PE",
+	"switzerland":              "CH",
+	"австрия":                  "AT",
+	"austria":                  "AT",
 }
 
 var (
@@ -223,9 +316,24 @@ func NormalizeText(value string) string {
 	return strings.Join(strings.Fields(collapsed), " ")
 }
 
+var genreAliasesNormalized = normalizeAliasKeys(genreAliases)
+var countryAliasesNormalized = normalizeAliasKeys(countryAliases)
+
+func normalizeAliasKeys(source map[string]string) map[string]string {
+	normalized := make(map[string]string, len(source))
+	for key, value := range source {
+		normalized[NormalizeText(key)] = value
+	}
+	return normalized
+}
+
 func CanonicalGenre(raw string) string {
 	normalized := NormalizeText(raw)
-	if alias, ok := genreAliases[normalized]; ok {
+	if alias, ok := genreAliasesNormalized[normalized]; ok {
+		return alias
+	}
+	spaced := strings.Join(strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(normalized)), " ")
+	if alias, ok := genreAliasesNormalized[spaced]; ok {
 		return alias
 	}
 	return strings.Trim(nonSlugChars.ReplaceAllString(normalized, "-"), "-")
@@ -233,7 +341,11 @@ func CanonicalGenre(raw string) string {
 
 func CanonicalCountry(raw string) string {
 	normalized := NormalizeText(raw)
-	if code, ok := countryAliases[normalized]; ok {
+	if code, ok := countryAliasesNormalized[normalized]; ok {
+		return code
+	}
+	spaced := strings.Join(strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(normalized)), " ")
+	if code, ok := countryAliasesNormalized[spaced]; ok {
 		return code
 	}
 	return strings.ToUpper(normalized)
@@ -271,6 +383,30 @@ func UniqueStrings(values []string) []string {
 	return unique
 }
 
+var ageRatingAliases = map[string]string{
+	"G": "0+", "PG": "6+", "PG-13": "12+", "R": "16+", "NC-17": "18+",
+	"TV-Y": "0+", "TV-Y7": "6+", "TV-G": "0+", "TV-PG": "6+", "TV-14": "12+", "TV-MA": "18+",
+}
+
+func NormalizeAgeRating(value string) *string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return nil
+	}
+	if mapped, ok := ageRatingAliases[strings.ToUpper(trimmed)]; ok {
+		return &mapped
+	}
+	return &trimmed
+}
+
+func KodikAgeRating(minimalAge float64, mpaa string) *string {
+	if minimalAge > 0 {
+		value := strconv.Itoa(int(minimalAge)) + "+"
+		return &value
+	}
+	return NormalizeAgeRating(mpaa)
+}
+
 func CanonicalGenres(values []string) []string {
 	split := SplitList(values)
 	genres := make([]string, 0, len(split))
@@ -278,6 +414,17 @@ func CanonicalGenres(values []string) []string {
 		genres = append(genres, CanonicalGenre(value))
 	}
 	return UniqueStrings(genres)
+}
+
+func NormalizedGenres(values []string) []string {
+	cleaned := make([]string, 0, len(values))
+	for _, value := range values {
+		if canonical, ok := CanonicalTerm(value); ok {
+			cleaned = append(cleaned, canonical)
+		}
+	}
+	slices.Sort(cleaned)
+	return UniqueStrings(cleaned)
 }
 
 func CanonicalCountries(values []string) []string {
@@ -297,24 +444,20 @@ func NormalizeStudios(values []string) []string {
 	return UniqueStrings(studios)
 }
 
-func KodikTags(kind Kind, genres []string, material *kodik.MaterialData) []string {
-	if kind != KindDorama || material == nil {
-		return []string{}
-	}
-	tags := []string{}
-	for _, tag := range CanonicalGenres(material.MyDramaListTags) {
-		if !slices.Contains(genres, tag) {
-			tags = append(tags, tag)
-		}
-	}
-	return UniqueStrings(tags)
-}
+var (
+	multiSpace  = regexp.MustCompile(`[ \t]{2,}`)
+	spaceBefore = regexp.MustCompile(`\s+([,.;:!?])`)
+)
 
 func CleanText(value *string) *string {
 	if value == nil {
 		return nil
 	}
 	text := strings.TrimSpace(strings.ReplaceAll(*value, "\r\n", "\n"))
+	text = strings.ReplaceAll(text, "]", "")
+	text = multiSpace.ReplaceAllString(text, " ")
+	text = spaceBefore.ReplaceAllString(text, "$1")
+	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil
 	}
@@ -347,7 +490,7 @@ func AllohaKind(categoryID *float64, countries []string) Kind {
 	case id == 6:
 		return KindDorama
 	case id == 2:
-		if slices.Contains(countries, "KR") {
+		if koreanPrimary(countries) {
 			return KindDorama
 		}
 		return KindTV
@@ -369,10 +512,16 @@ func KodikKind(value *string, countries []string) Kind {
 		return KindDorama
 	case strings.Contains(normalized, "movie"), strings.Contains(normalized, "documentary"):
 		return KindMovie
-	case strings.Contains(normalized, "serial") && slices.Contains(countries, "KR"):
+	case strings.Contains(normalized, "serial") && koreanPrimary(countries):
 		return KindDorama
 	}
 	return KindTV
+}
+
+// Dorama is Korean drama, not any series that happens to list Korea as a
+// co-production country (Avatar, Star vs. the Forces of Evil are US animation).
+func koreanPrimary(countries []string) bool {
+	return len(countries) > 0 && countries[0] == "KR"
 }
 
 func ToISODate(value *string) *string {
@@ -496,7 +645,13 @@ func NormalizeKodik(raw kodik.RawItem) (*Payload, bool) {
 	if allGenres == nil {
 		allGenres = material.Genres
 	}
-	genres := CanonicalGenres(slices.Concat(nonNil(material.AnimeGenres), nonNil(allGenres)))
+	genreValues := slices.Concat(
+		nonNil(material.Genres),
+		nonNil(allGenres),
+		nonNil(material.AnimeGenres),
+		nonNil(material.MyDramaListTags),
+	)
+	genres, tags := SplitTerms(CanonicalTerms(genreValues))
 
 	quality := trimmedString(raw.Quality)
 	episodesCount, episodesCountOK := raw.EpisodesCount.Positive()
@@ -515,6 +670,7 @@ func NormalizeKodik(raw kodik.RawItem) (*Payload, bool) {
 		votes.MyDramaList = positivePtr(material.MyDramaListVotes)
 	}
 
+	minimalAge, _ := material.MinimalAge.Positive()
 	poster := firstNonNil(material.AnimePosterURL, material.PosterURL)
 	description := firstNonNil(material.AnimeDescription, material.Description)
 	status := firstNonNil(material.AnimeStatus, material.AllStatus)
@@ -530,9 +686,10 @@ func NormalizeKodik(raw kodik.RawItem) (*Payload, bool) {
 		Poster:        poster,
 		Description:   CleanText(description),
 		Genres:        genres,
-		Tags:          KodikTags(kind, genres, material),
+		Tags:          tags,
 		Countries:     countries,
 		Studios:       NormalizeStudios(material.AnimeStudios),
+		AgeRating:     KodikAgeRating(minimalAge, derefString(material.RatingMPAA)),
 		Status:        NormalizeStatus(status),
 		Ratings:       ratings,
 		Votes:         votes,
@@ -718,7 +875,7 @@ func KindFromKinopoisk(typeValue string, countries, genres []string) Kind {
 		return KindAnime
 	}
 	series := strings.Contains(typeValue, "SERIES") || strings.Contains(typeValue, "SHOW")
-	if series && slices.Contains(countries, "KR") {
+	if series && koreanPrimary(countries) {
 		return KindDorama
 	}
 	if series {

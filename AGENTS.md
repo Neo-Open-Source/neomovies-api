@@ -68,8 +68,13 @@ GET /search?deep=1  → live federation (TMDB/KP/Shikimori/AniList/Kodik + avail
 - `GET /openapi.json` is generated at runtime by `kin-openapi` + `openapi3gen` reflection over the
   response structs (never a hand-written JSON). Component names are package-qualified
   (`media.Season` vs `playback.Season`); `ResolveRefsIn` fills refs before serving.
+- `GET /api/v1/image?url=…` streams poster/profile images from allowlisted media CDNs
+  (`image.tmdb.org`, Kinopoisk/Yandex, Shikimori, MyDramaList, OpenMovieDB) with immutable edge
+  caching. It is the only allowed way for clients to load third-party images; arbitrary hosts are
+  rejected to keep it from becoming an SSRF/open proxy.
 - `POST /api/v1/graphql` (graph-gophers/graphql-go with `UseFieldResolvers`) exposes search, lists,
-  media, playback, calendar and collections over the same services. Schema:
+  media + credits, person + filmography, similar/recommendations/related cast/studio, season/episode,
+  playback, calendar and collections over the same services. Schema:
   `internal/graphql/schema.gql`; GraphQL types and mappings: `internal/graphql/types.go`,
   `convert.go`. Schema/struct-tag drift fails `ParseSchema` at startup, so keep them in sync.
 - Watch-later is not needed and must not be added.
@@ -107,6 +112,10 @@ query ─┬─ TMDB (multi/movie/tv, ru-RU)  ─┐
 - A card is `available: true` only when a payload is playable: any Alloha item, or a Kodik item
   with `link` (KodikSnapshot.playable). `anons`/not-yet-released items stay in results with
   `available: false` and `status: "anons"` — that is the "coming soon" state.
+- AniList-sourced candidates keep `anilistId`, `malId`, `anilistRating` (score/10) and
+  `anilistVotes` (popularity) on the card; they are written to pages/search docs and exposed in
+  GraphQL. MAL has no separate score: AniList only exposes `idMal`, and MAL's own score needs an
+  OAuth client (Jikan is unreliable), so `malId` is stored without a MAL rating.
 - Anime availability checks **both** providers in this order: Shikimori search → Kodik by
   `shikimori_id`. AniList-sourced candidates already have `idMal`, so they try Kodik by that id
   first and only then fall back to a Shikimori title search. If Shikimori hides the entry
@@ -136,7 +145,8 @@ query ─┬─ TMDB (multi/movie/tv, ru-RU)  ─┐
 Never fan out in the request path. Feed pages are precomputed JSON:
 
 ```
-cmd/cron  →  TMDB popular/top (movie, tv), TMDB discover KR (dorama), Shikimori ranked (anime)
+cmd/cron  →  TMDB trending week (tv popular), TMDB popular/top (movie) + top (tv),
+             TMDB discover KR (dorama), Shikimori ranked (anime)
           →  availability (Alloha/Kodik)
           →  Turso pages(id, payload, generated_at)
 GET /api/v1/catalog/lists/{kind}/{list}?page=N
@@ -146,6 +156,10 @@ GET /api/v1/catalog/lists/{kind}/{list}?page=N
 - Page id is `{kind}:{list}:{page}`; the payload already contains `kind, list, page, totalPages,
   totalResults, generatedAt, items`, so the handler returns it verbatim inside the v1 envelope.
 - `buildOrderedCards` keeps the source ranking; `search` alone reorders available-first.
+- TV popular is TMDB's weekly trending list (not `/tv/popular`, which is an all-time engagement
+  ranking dominated by old shows); talk/reality/news/soap entries are dropped.
+- Feed pages exclude unreleased titles: candidates with a future release/first-air date or
+  `status: anons` never reach `popular`/`top`. GraphQL `Card.releaseDate` exposes the exact date.
 - An unbuilt page is a 200 with `items: []` and `totalPages: 0`, so clients stop scrolling.
 - Cron writes Turso only; Redis is filled by the read-through on first hit (cache-aside, TTL 2 min).
   Never write pages straight to Redis: a restart must not empty the feed.
@@ -254,8 +268,9 @@ curl -sG localhost:3210/api/v1/catalog/search --data-urlencode "q=Наруто" 
   `tmdb_<id>` → provider key (`kodik_`, `alloha_`). Metadata-only rows may use `anilist_` / `mal_`.
 - Browse cursor is `base64url(JSON({"a":<allohaPage>,"k":<kodikNext|null>})))` — old client cursors
   must keep decoding.
-- Public feeds emit only cards with a poster and a rating > 0; alloha and kodik cards interleave
-  position-by-position, alloha first.
+- Public feeds emit only cards with a poster, a rating > 0 and a playable provider; feed pages drop
+  cards that cannot be opened in the player. Alloha and kodik cards interleave position-by-position,
+  alloha first.
 - Cache headers per endpoint are part of the contract: browse
   `public, max-age=120, stale-while-revalidate=600`, search/health
   `public, s-maxage=300, stale-while-revalidate=600`.
@@ -305,7 +320,14 @@ fallback and no international poster field. Do not reintroduce them.
 - `internal/media` maps TMDB detail + credits into the v1 shape: `mediaType, tmdbId, title,
   originalTitle, overview, poster/backdrop (w500/w1280), releaseDate, genres, voteAverage,
   voteCount, popularity, runtime | numberOfSeasons/numberOfEpisodes/seasons, status, tagline,
-  imdbId, kpId, available, providers, catalogKey`.
+  imdbId, kpId, available, providers, catalogKey, logo/logos`.
+- Logos come from TMDB `/images` (`include_image_language=ru,en,null`), sorted ru → en → textless,
+  capped at 3, rendered at w500. Detail requests are memoized for 60 s, credits for 10 min.
+- `charactersByKey(key)` is Shikimori-only (anime): `/animes/{shikimoriId}/roles`, mapped to
+  `{id, name, nameRussian, image, role (Главный/Второстепенный), seiyuu}`, main roles first, cached
+  for 30 min. The client favorites API already accepts `type=character`, so characters are
+  favoritable with a snapshot (`title`, `image`, `subtitle`). Non-anime titles return `[]` — TMDB
+  has no character entities.
 - Availability comes from `catalog.CheckAvailability` (the same verdict cache), so a detail request
   costs at most one TMDB call plus cached provider verdicts.
 - `/credits` returns `{cast, crew}` with profile URLs (w185); it never touches providers.
@@ -339,6 +361,11 @@ fallback and no international poster field. Do not reintroduce them.
   cached 24 h) and use `with_companies` or `with_networks` (a zero-result network query retries as a
   company). This covers anime studios (MAPPA, ufotable) as well as TMDB companies.
 - With a query, `genre`/`tag`/`studio` filter the indexed cards by `Card.Genres`/`Card.Tags`/`Card.Studios`.
+- Card genres/tags are always canonicalized and sorted (`NormalizedGenres`) before they reach pages,
+  search docs or GraphQL, so the same work exposes the same array regardless of provider merge
+  order. Alias lookup also retries with `-`/`_` replaced by spaces, so Kodik's
+  `удостоено-наград` → `award-winning`. Add new Russian aliases to `genreAliases` instead of
+  leaving mixed-language arrays.
 - `/api/v1/person/{id}` and `/api/v1/person/{id}/credits` come from TMDB
   `append_to_response=combined_credits`: credits are deduped by `mediaType:id`, cast wins over a
   crew row for the same title, sorted by popularity and paginated (20 per page, max 50).
@@ -357,6 +384,16 @@ fallback and no international poster field. Do not reintroduce them.
   The window filter then keeps only events inside `from..to`.
 - Response: `{source, generatedAt, items, page, totalPages, totalResults}`; window defaults to
   today..+14 days, limit 200.
+- Kodik anime entries win ties: same-day events sort Kodik first, then by time, and duplicate
+  title+day rows collapse to one. TMDB rows are cleaned (`tmdbJunk`): no poster, non-Cyrillic/Latin
+  title, or news/reality/soap/talk genre ids are dropped.
+- `airsAt` is a full RFC3339 timestamp only when a real air time exists (Kodik); TMDB episodes and
+  movies are date-only (`YYYY-MM-DD`) because TMDB has no broadcast time. Never fabricate `00:00`.
+- Calendar items are resolved against the search index before pagination and rows without a
+  `catalogKey` are dropped: every event must open a detail page, so TMDB-only noise never reaches
+  the client.
+- Season/episode are exposed for TMDB premieres (1/1) and next episodes; Kodik exposes episode
+  number only (the dump has no season).
 
 ## Accounts, tracking, posts
 
