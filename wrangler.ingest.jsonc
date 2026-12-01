@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "neowatch-ingest",
+  "main": "src/workers/ingest.ts",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "r2_buckets": [{ "binding": "SEARCH_BUCKET", "bucket_name": "neowatch-search" }],
+  "triggers": {
+    "crons": ["*/15 * * * *", "17 * * * *", "23 3 * * *", "47 4 * * *", "13 5 * * *"]
+  }
+}

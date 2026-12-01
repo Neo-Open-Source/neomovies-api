@@ -1,0 +1,105 @@
+import type { Context } from 'hono';
+
+type Upstream = { host: string; prefix: (size: string) => string; sizes: RegExp };
+
+const KEY = /^[A-Za-z0-9._-]+$/;
+
+const UPSTREAMS: Record<string, Record<string, Upstream>> = {
+  yani: {
+    poster: {
+      host: 'https://static.yani.tv',
+      prefix: (size) => `/posters/${size}`,
+      sizes: /^(full|big|medium|small|mega|huge)$/,
+    },
+  },
+  shikimori: {
+    anime: {
+      host: 'https://shikimori.rip',
+      prefix: (size) => `/system/animes/${size}`,
+      sizes: /^(original|preview|x96|x250|x500)$/,
+    },
+    character: {
+      host: 'https://shikimori.one',
+      prefix: (size) => `/system/characters/${size}`,
+      sizes: /^(original|preview|x96|x250|x500)$/,
+    },
+    screenshot: {
+      host: 'https://shikimori.one',
+      prefix: (size) => `/system/screenshots/${size}`,
+      sizes: /^(original|preview|x96|x250|x500)$/,
+    },
+  },
+  tmdb: {
+    backdrop: {
+      host: 'https://image.tmdb.org',
+      prefix: (size) => `/t/p/${size}`,
+      sizes: /^(w342|w500|w780|w1280|original)$/,
+    },
+  },
+  kodik: {
+    still: {
+      host: 'https://i.kodikres.com',
+      prefix: (size) => `/screenshots/seria/${size}`,
+      sizes: /^\d+$/,
+    },
+  },
+  tenrai: {
+    character: {
+      host: 'https://cdn.myanimelist.net',
+      prefix: (size) => `/images/characters/${size}`,
+      sizes: /^\d{1,3}$/,
+    },
+    voiceactor: {
+      host: 'https://cdn.myanimelist.net',
+      prefix: (size) => `/images/voiceactors/${size}`,
+      sizes: /^\d{1,3}$/,
+    },
+  },
+};
+
+const DEFAULTS: Record<string, string> = {
+  yani: 'full',
+  shikimori: 'original',
+  tmdb: 'w1280',
+  tenrai: '4',
+};
+
+export async function imageResponse(c: Context): Promise<Response> {
+  const provider = c.req.param('provider') ?? '';
+  const type = c.req.param('type') ?? '';
+  const key = c.req.param('key') ?? '';
+  const size = c.req.param('size') ?? DEFAULTS[provider];
+
+  const upstream = UPSTREAMS[provider]?.[type];
+  if (
+    upstream === undefined ||
+    size === undefined ||
+    !upstream.sizes.test(size) ||
+    !KEY.test(key)
+  ) {
+    return c.text('not found', 404);
+  }
+
+  const target = `${upstream.host}${upstream.prefix(size)}/${key}`;
+  let response: Response;
+  try {
+    response = await fetch(target, {
+      headers: { 'User-Agent': 'NeoWatch/5.0', Accept: 'image/avif,image/webp,image/*' },
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch {
+    return c.text('upstream error', 502);
+  }
+  if (!response.ok) return c.text('upstream error', 502);
+  const length = Number(response.headers.get('content-length') ?? 0);
+  if (Number.isFinite(length) && length > 8 * 1024 * 1024) return c.text('image too large', 413);
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > 8 * 1024 * 1024) return c.text('image too large', 413);
+
+  return new Response(bytes, {
+    headers: {
+      'Content-Type': response.headers.get('content-type') ?? 'image/jpeg',
+      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+    },
+  });
+}

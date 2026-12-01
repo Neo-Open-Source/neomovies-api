@@ -1,45 +1,32 @@
 {
   "name": "neowatch-api",
-  "version": "3.0.0",
+  "version": "0.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun run --watch src/index.ts",
-    "build": "bun build src/index.ts --outdir=dist --target=bun",
-    "start": "bun run dist/index.js",
-    "test": "bun test",
-    "docs:dev": "bun run docs:spec && cd docs && bun start",
-    "docs:spec": "bun run scripts/export-openapi.ts",
-    "docs:build": "bun run docs:spec && cd docs && bun install && bun run build",
-    "docs:serve": "cd docs && bun run serve",
-    "format": "bunx biome check --write src/",
-    "lint": "bunx biome lint src/",
-    "lint:fix": "bunx biome check --write --unsafe src/",
+    "dev:api": "wrangler dev -c wrangler.api.jsonc",
+    "dev:ingest": "wrangler dev -c wrangler.ingest.jsonc",
+    "deploy:api": "wrangler deploy -c wrangler.api.jsonc",
+    "deploy:ingest": "wrangler deploy -c wrangler.ingest.jsonc",
     "typecheck": "tsc --noEmit",
-    "db:generate": "prisma generate",
-    "db:push": "prisma db push",
-    "db:migrate": "prisma migrate dev",
-    "db:studio": "prisma studio"
+    "test": "vitest run",
+    "lint": "biome check .",
+    "format": "biome check --write ."
   },
   "dependencies": {
-    "@elysia/graphql-yoga": "^1.4.1",
-    "elysia": "^1.2.0",
-    "@elysiajs/cors": "^1.2.0",
-    "@elysiajs/static": "^1.4.10",
-    "@elysiajs/swagger": "^1.2.0",
-    "@prisma/client": "^6.0.0",
-    "dataloader": "^2.2.3",
-    "jsonwebtoken": "^9.0.2",
-    "jose": "^6.0.0",
-    "graphql": "^16.14.2",
-    "sharp": "^0.35.3",
-    "vercel": "^54.5.0"
+    "@libsql/client": "^0.18.0",
+    "@orama/orama": "^3.1.18",
+    "@orama/stemmers": "^3.1.18",
+    "hono": "^4.13.23",
+    "p-limit": "^7.3.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.0",
-    "@types/jsonwebtoken": "^9.0.10",
-    "@types/sharp": "^0.32.0",
-    "bun-types": "^1.2.0",
-    "prisma": "^6.0.0",
-    "typescript": "^5.7.0"
+    "@biomejs/biome": "^2.6.9",
+    "@cloudflare/workers-types": "^5.20261127.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.0"
   }
 }
