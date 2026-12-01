@@ -61,7 +61,9 @@ const PLAYER_INSERT = `INSERT OR IGNORE INTO media_source
   VALUES(@mediaId, @provider, @translation, @url, @season, @episode, @addedAt)`;
 
 const PLAYER_META_UPDATE = `UPDATE media SET
-  last_player_at=@lastPlayerAt, last_episode=@lastEpisode, first_episode=@firstEpisode,
+  last_player_at=COALESCE(@lastPlayerAt, media.last_player_at),
+  last_episode=COALESCE(@lastEpisode, media.last_episode),
+  first_episode=COALESCE(@firstEpisode, media.first_episode),
   updated_at=@updatedAt WHERE id=@mediaId`;
 
 const CHARACTER_INSERT = `INSERT OR IGNORE INTO media_character
@@ -226,12 +228,14 @@ export async function upsertDetails(
   for (const item of items) {
     const mediaId = ids.get(item.key);
     if (mediaId === undefined) continue;
+    const dated = item.detail.players.filter((player) => player.addedAt > 0);
+    const known = dated.length > 0 ? dated : item.detail.players;
     const { addedAt: lastPlayerAt, episode: playerEpisode } = newestEpisode(
-      item.detail.players,
+      known,
       item.detail.airedEpisodes,
     );
     const lastEpisode = Math.max(playerEpisode ?? 0, item.detail.airedEpisodes ?? 0) || null;
-    const range = episodeRange(item.detail.players);
+    const range = episodeRange(known);
     statements.push({
       sql: MEDIA_DETAIL_UPDATE,
       args: {
@@ -407,7 +411,7 @@ export async function appendPlayers(
           url: player.url,
           season: player.season,
           episode: player.episode,
-          addedAt: player.addedAt || now,
+          addedAt: player.addedAt,
         },
       });
       added += 1;
@@ -428,13 +432,15 @@ export async function appendPlayers(
         episode: num(row.episode),
         addedAt: num(row.added_at) ?? 0,
       }));
-      const range = episodeRange(all);
-      const newest = newestEpisode(all);
+      const dated = all.filter((player) => player.addedAt > 0);
+      const known = dated.length > 0 ? dated : all;
+      const range = episodeRange(known);
+      const newest = newestEpisode(known);
       statements.push({
         sql: PLAYER_META_UPDATE,
         args: {
           mediaId,
-          lastPlayerAt: newest.addedAt ?? now,
+          lastPlayerAt: newest.addedAt,
           lastEpisode: Math.max(newest.episode ?? 0, range.to ?? 0) || null,
           firstEpisode: range.from,
           updatedAt: now,

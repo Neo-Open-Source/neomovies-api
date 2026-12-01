@@ -197,6 +197,8 @@ export type FeedCard = Pick<
   addedAt: number | null;
   lastEpisode: number | null;
   firstEpisode?: number | null;
+  addedFrom?: number | null;
+  addedTo?: number | null;
   site: Site;
 };
 
