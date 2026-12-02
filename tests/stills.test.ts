@@ -9,10 +9,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 const config = { apiUrl: 'https://kodik-api.com', token: 'secret' };
 const query = {
+  kind: 'anime' as const,
   externalIds: { ...emptyExternalIds(), shikimori: 16498 },
   title: 'Атака титанов',
   originalTitle: 'Shingeki no Kyojin',
   year: 2013,
+  seasons: [{ season: 1, episodes: [1, 2] }],
 };
 
 const payload = {
@@ -66,11 +68,13 @@ describe('kodik stills', () => {
     if (!result.ok) return;
     expect(result.value).toEqual([
       {
+        season: 1,
         episode: 1,
         url: '/image/kodik/still/9902/1.jpg',
         original: 'https://i.kodikres.com/screenshots/seria/9902/1.jpg',
       },
       {
+        season: 1,
         episode: 2,
         url: '/image/kodik/still/9903/1.jpg',
         original: 'https://i.kodikres.com/screenshots/seria/9903/1.jpg',
@@ -83,7 +87,9 @@ describe('kodik stills', () => {
     const target: StillsTarget = {
       ...query,
       key: 'yani_530982',
+      kind: 'anime',
       episodes: [1, 2],
+      seasons: [{ season: 1, episodes: [1, 2] }],
       images: 2,
     };
     const writes: unknown[] = [];

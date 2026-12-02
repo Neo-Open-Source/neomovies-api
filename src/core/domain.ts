@@ -82,6 +82,7 @@ export type FranchiseEntry = {
 
 export type EpisodeImage = {
   episode: number | null;
+  season?: number | null;
   url: string;
   original: string;
 };

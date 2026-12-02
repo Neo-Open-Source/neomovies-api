@@ -36,19 +36,25 @@ function matches(result: KodikResult, query: StillsQuery): boolean {
 }
 
 function images(result: KodikResult): EpisodeImage[] {
-  const byEpisode = new Map<number, string>();
-  for (const season of Object.values(result.seasons)) {
+  const byPair = new Map<string, string>();
+  for (const [number, season] of Object.entries(result.seasons)) {
+    const seasonNumber = Number.parseInt(number, 10);
     for (const [number, entry] of Object.entries(season.episodes)) {
       const episode = Number.parseInt(number, 10);
-      if (!Number.isFinite(episode) || episode <= 0 || byEpisode.has(episode)) continue;
+      if (!Number.isFinite(episode) || episode <= 0) continue;
+      const key = `${Number.isFinite(seasonNumber) ? seasonNumber : 0}:${episode}`;
+      if (byPair.has(key)) continue;
       const screenshot = entry.screenshots[0];
       if (screenshot === undefined || screenshot === '') continue;
-      byEpisode.set(episode, screenshot);
+      byPair.set(key, screenshot);
     }
   }
-  return [...byEpisode].flatMap(([episode, original]) => {
+  return [...byPair].flatMap(([key, original]) => {
+    const parts = key.split(':');
+    const season = Number(parts[0]) || 0;
+    const episode = Number(parts[1]) || 0;
     const proxied = proxyImage(original);
-    return [{ episode, url: proxied?.url ?? original, original }];
+    return [{ season, episode, url: proxied?.url ?? original, original }];
   });
 }
 
@@ -72,12 +78,13 @@ export function createKodikStills(config: KodikConfig) {
       if (ids.kp !== null) byId.push({ kinopoisk_id: String(ids.kp) });
       if (ids.imdb !== null) byId.push({ imdb_id: ids.imdb });
 
-      const found = new Map<number, EpisodeImage>();
+      const found = new Map<string, EpisodeImage>();
       const collect = (results: KodikResult[]): void => {
         for (const result of results) {
           if (!matches(result, query)) continue;
           for (const image of images(result)) {
-            if (!found.has(image.episode ?? 0)) found.set(image.episode ?? 0, image);
+            const key = `${image.season ?? 0}:${image.episode ?? 0}`;
+            if (!found.has(key)) found.set(key, image);
           }
         }
       };

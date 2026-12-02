@@ -11,6 +11,7 @@ import type {
   LocalizedText,
   Media,
   MediaDetail,
+  MediaKind,
   Player,
   ScheduleItem,
   SearchDocument,
@@ -19,6 +20,7 @@ import type {
   Site,
   UpdateItem,
 } from './domain';
+import type { FeedFilter } from './filters';
 import type { Result } from './result';
 import type { SimilarCandidate } from './similar';
 
@@ -62,6 +64,7 @@ export type Store = {
     feed: Feed,
     page: number,
     limit: number,
+    site?: FeedFilter,
   ): Promise<Result<{ items: FeedCard[]; total: number; generatedAt: number }>>;
   readMedia(id: number): Promise<Result<Media | null>>;
   readPendingKeys(limit: number, prefixes?: readonly string[]): Promise<Result<string[]>>;
@@ -84,13 +87,20 @@ export type Enricher = {
   enrich(candidate: Candidate): Promise<Result<MediaDetail>>;
 };
 
+export type SeasonEpisodes = {
+  season: number;
+  episodes: number[];
+};
+
 export type StillsTarget = {
   key: string;
+  kind: MediaKind;
   externalIds: ExternalIds;
   title: string;
   originalTitle: string | null;
   year: number | null;
   episodes: number[];
+  seasons: SeasonEpisodes[];
   images: number;
 };
 

@@ -65,6 +65,7 @@ export const SCHEMA: readonly string[] = [
     PRIMARY KEY (media_id, provider, translation, url)
   )`,
   `CREATE INDEX IF NOT EXISTS idx_source_added ON media_source(added_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_source_media_episode ON media_source(media_id, episode)`,
   `CREATE TABLE IF NOT EXISTS media_character (
     media_id INTEGER NOT NULL,
     character_id INTEGER NOT NULL,
@@ -80,10 +81,11 @@ export const SCHEMA: readonly string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS media_episode_image (
     media_id INTEGER NOT NULL,
+    season INTEGER NOT NULL DEFAULT 0,
     episode INTEGER NOT NULL,
     url TEXT NOT NULL,
     url_original TEXT NOT NULL,
-    PRIMARY KEY (media_id, episode)
+    PRIMARY KEY (media_id, season, episode)
   )`,
   `CREATE TABLE IF NOT EXISTS franchise (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

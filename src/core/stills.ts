@@ -1,5 +1,5 @@
 import type { EpisodeImage } from './domain';
-import type { Logger, StillsTarget, Store } from './ports';
+import type { Logger, SeasonEpisodes, StillsTarget, Store } from './ports';
 import { fail, ok, type Result } from './result';
 
 export type StillsQuery = Omit<StillsTarget, 'key' | 'episodes' | 'images'>;
@@ -27,12 +27,65 @@ export type StillsDeps = {
   config: StillsConfig;
 };
 
+export function routeStills(
+  anime: StillsSource,
+  others: StillsSource,
+  fallback: StillsSource,
+): StillsSource {
+  return {
+    async stills(query: StillsQuery): Promise<Result<EpisodeImage[]>> {
+      const primary = query.kind === 'anime' || query.kind === 'dorama' ? anime : others;
+      const found = await primary.stills(query);
+      if (found.ok && found.value.length > 0) return found;
+      return primary === fallback ? found : fallback.stills(query);
+    },
+  };
+}
+
+function pairCount(target: StillsTarget): number {
+  if (target.seasons.length === 0) return new Set(target.episodes).size;
+  return target.seasons.reduce((sum, season) => sum + season.episodes.length, 0);
+}
+
+type Located = EpisodeImage & { episode: number };
+
+function seasonOf(target: StillsTarget, image: Located): number {
+  const seasons = target.seasons;
+  const claimed = image.season ?? null;
+  if (claimed !== null) {
+    const exact = seasons.find(
+      (season) => season.season === claimed && season.episodes.includes(image.episode),
+    );
+    if (exact !== undefined) return exact.season;
+  }
+  const holders = seasons.filter((season) => season.episodes.includes(image.episode));
+  return holders.length === 1 ? (holders[0]?.season ?? claimed ?? 0) : (claimed ?? 0);
+}
+
+function keepImage(target: StillsTarget, image: EpisodeImage): Located | null {
+  if (image.episode === null || image.episode <= 0) return null;
+  const found: Located = { ...image, episode: image.episode };
+  if (target.seasons.length === 0) {
+    return target.episodes.includes(found.episode) ? { ...found, season: 0 } : null;
+  }
+  const season = seasonOf(target, found);
+  const holder = target.seasons.find(
+    (value: SeasonEpisodes) => value.season === season && value.episodes.includes(found.episode),
+  );
+  if (holder !== undefined) return { ...found, season: holder.season };
+  const byEpisode = target.seasons.filter((value: SeasonEpisodes) =>
+    value.episodes.includes(found.episode),
+  );
+  if (byEpisode.length === 1) return { ...found, season: byEpisode[0]?.season ?? 0 };
+  return target.episodes.includes(found.episode) ? { ...found, season: 0 } : null;
+}
+
 export async function runStills(deps: StillsDeps): Promise<Result<StillsReport>> {
   const targets = await deps.store.readStillsTargets(deps.config.limit);
   if (!targets.ok) return fail(targets.error);
 
   const report: StillsReport = { media: 0, updated: 0, images: 0, failures: [] };
-  const pending = targets.value.filter((target) => target.images < new Set(target.episodes).size);
+  const pending = targets.value.filter((target) => target.images < pairCount(target));
   let next = 0;
 
   async function worker(): Promise<void> {
@@ -47,10 +100,9 @@ export async function runStills(deps: StillsDeps): Promise<Result<StillsReport>>
         report.failures.push(`${target.key}: ${found.error}`);
         continue;
       }
-      const images = found.value.filter(
-        (image): image is EpisodeImage & { episode: number } =>
-          image.episode !== null && target.episodes.includes(image.episode),
-      );
+      const images = found.value
+        .map((image) => keepImage(target, image))
+        .filter((image): image is EpisodeImage & { episode: number } => image !== null);
       if (images.length === 0) continue;
       const saved = await deps.store.writeEpisodeImages([{ key: target.key, images }]);
       if (!saved.ok) {
