@@ -1,8 +1,7 @@
-import type { Player } from './domain';
-
+export type EpisodeRef = { episode: number | null; addedAt: number };
 export type NewestEpisode = { addedAt: number | null; episode: number | null };
 
-export function episodeRange(players: readonly Player[]): {
+export function episodeRange(players: readonly EpisodeRef[]): {
   from: number | null;
   to: number | null;
 } {
@@ -14,7 +13,7 @@ export function episodeRange(players: readonly Player[]): {
 }
 
 export function newestEpisode(
-  players: readonly Player[],
+  players: readonly EpisodeRef[],
   targetEpisode?: number | null,
 ): NewestEpisode {
   const firstSeen = new Map<number, number>();

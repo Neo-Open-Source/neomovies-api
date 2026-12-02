@@ -25,7 +25,7 @@ export function createStore(sql: Sql, now: () => number = Date.now): Store {
     findMediaByExternalBatch: (provider, ids, titles) =>
       readers.findMediaByExternalBatch(sql, provider, ids, titles),
     replaceFeed: (feed, ids, at) => writers.replaceFeed(sql, feed, ids, at),
-    readFeed: (feed, page, limit) => readers.readFeed(sql, feed, page, limit),
+    readFeed: (feed, page, limit, site) => readers.readFeed(sql, feed, page, limit, site),
     readMedia: (id) => readers.readMedia(sql, id),
     readPendingKeys: (limit, prefixes) => readers.readPendingKeys(sql, limit, prefixes ?? []),
     readState: (key) => readers.readState(sql, key),

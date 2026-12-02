@@ -98,4 +98,35 @@ describe('catalog API', () => {
       db.close();
     }
   });
+
+  it('serves the upcoming schedule window filtered by site', async () => {
+    const db = testDb();
+    try {
+      await db.store.migrate();
+      await db.store.upsertCandidates([candidate()]);
+      const detail = emptyDetail();
+      detail.nextEpisodeAt = Date.now() + 3_600_000;
+      detail.nextEpisode = 5;
+      await db.store.upsertDetails([{ key: 'yani_1', detail, visible: true }]);
+
+      const app = createApp({ store: db.store });
+      const response = await app.request('/api/v1/catalog/schedule?days=14&site=neoani');
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        data: { items: { episode: number; site: string }[] };
+      };
+      expect(body.data.items).toHaveLength(1);
+      expect(body.data.items[0]?.episode).toBe(5);
+      expect(body.data.items[0]?.site).toBe('neoani');
+
+      const otherSite = await app.request('/api/v1/catalog/schedule?days=14&site=neowatch');
+      const otherBody = (await otherSite.json()) as { data: { items: unknown[] } };
+      expect(otherBody.data.items).toHaveLength(0);
+
+      const bad = await app.request('/api/v1/catalog/schedule?days=0');
+      expect(bad.status).toBe(400);
+    } finally {
+      db.close();
+    }
+  });
 });
