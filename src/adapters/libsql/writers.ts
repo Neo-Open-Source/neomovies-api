@@ -371,6 +371,56 @@ export async function upsertDetails(
   return ok(ids.size);
 }
 
+export async function writeEpisodeImages(
+  sql: Sql,
+  items: readonly { key: string; images: readonly import('../../core/domain').EpisodeImage[] }[],
+): Promise<Result<number>> {
+  const ids = new Map<string, number>();
+  for (const chunk of chunks(items, 80)) {
+    const names = chunk.map((_, index) => `@k${index}`).join(',');
+    const args: Record<string, Arg> = {};
+    chunk.forEach((item, index) => {
+      args[`k${index}`] = item.key;
+    });
+    try {
+      const result = await sql.execute({
+        sql: `SELECT id, key FROM media WHERE key IN (${names})`,
+        args,
+      });
+      for (const row of result.rows) ids.set(String(row.key), Number(row.id));
+    } catch (error) {
+      return fail(message(error));
+    }
+  }
+
+  const statements: Stmt[] = [];
+  let written = 0;
+  for (const item of items) {
+    const mediaId = ids.get(item.key);
+    if (mediaId === undefined) continue;
+    for (const image of item.images) {
+      if (image.episode === null || image.episode <= 0) continue;
+      statements.push({
+        sql: EPISODE_IMAGE_INSERT,
+        args: {
+          mediaId,
+          episode: image.episode,
+          url: image.url,
+          urlOriginal: image.original,
+        },
+      });
+      written += 1;
+    }
+  }
+  if (statements.length === 0) return ok(0);
+  try {
+    await sql.batch(statements);
+  } catch (error) {
+    return fail(message(error));
+  }
+  return ok(written);
+}
+
 export async function appendPlayers(
   sql: Sql,
   items: readonly { key: string; players: readonly Player[] }[],

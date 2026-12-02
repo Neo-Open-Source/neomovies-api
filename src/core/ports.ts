@@ -2,6 +2,8 @@ import type {
   Candidate,
   CollectionDetailRecord,
   CollectionRecord,
+  EpisodeImage,
+  ExternalIds,
   Facets,
   Feed,
   FeedCard,
@@ -29,6 +31,10 @@ export type Store = {
   appendPlayers(
     items: readonly { key: string; players: readonly Player[] }[],
     at: number,
+  ): Promise<Result<number>>;
+  readStillsTargets(limit: number): Promise<Result<StillsTarget[]>>;
+  writeEpisodeImages(
+    items: readonly { key: string; images: readonly EpisodeImage[] }[],
   ): Promise<Result<number>>;
   readFeedInputs(): Promise<Result<FeedInput[]>>;
   readUpdates(limit: number, site: Site | 'all'): Promise<Result<UpdateItem[]>>;
@@ -76,6 +82,16 @@ export type CandidateSource = {
 export type Enricher = {
   readonly name: string;
   enrich(candidate: Candidate): Promise<Result<MediaDetail>>;
+};
+
+export type StillsTarget = {
+  key: string;
+  externalIds: ExternalIds;
+  title: string;
+  originalTitle: string | null;
+  year: number | null;
+  episodes: number[];
+  images: number;
 };
 
 export type LogEvent = {

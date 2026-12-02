@@ -1,5 +1,6 @@
 import { createAllohaEnricher } from '../adapters/alloha/client';
 import { createCollapsEnricher } from '../adapters/collaps/client';
+import { createKodikStills } from '../adapters/kodik/stills';
 import { remoteSql } from '../adapters/libsql/client';
 import { createStore } from '../adapters/libsql/store';
 import { createOramaEngine } from '../adapters/orama/engine';
@@ -20,6 +21,7 @@ import { runHarvest } from '../core/harvest';
 import { runPipeline } from '../core/pipeline';
 import { rankFeeds } from '../core/rank';
 import { fail, ok, type Result } from '../core/result';
+import { runStills } from '../core/stills';
 
 export type IngestEnv = {
   TURSO_DATABASE_URL: string;
@@ -36,12 +38,14 @@ export type IngestEnv = {
   COLLAPSE_SEARCH_URL?: string;
   COLLAPSE_EMBED_URL?: string;
   COLLAPSE_TOKEN?: string;
+  KODIK_API_URL?: string;
+  KODIK_TOKEN?: string;
   VIBIX_API_URL?: string;
   VIBIX_EMBED_URL?: string;
   VIBIX_API_TOKEN?: string;
 };
 
-type Stage = 'pipeline' | 'feeds' | 'anime' | 'movies' | 'collections' | 'vibix';
+type Stage = 'pipeline' | 'feeds' | 'anime' | 'movies' | 'collections' | 'vibix' | 'stills';
 type StageReport = {
   stage: Stage;
   candidates: number;
@@ -97,6 +101,10 @@ function context(env: IngestEnv) {
   }): void => {
     console.log(JSON.stringify(event));
   };
+  const kodik = createKodikStills({
+    apiUrl: env.KODIK_API_URL ?? 'https://kodik-api.com',
+    token: env.KODIK_TOKEN ?? '',
+  });
   return {
     store,
     yani,
@@ -109,6 +117,7 @@ function context(env: IngestEnv) {
     collaps,
     tenrai,
     vibix,
+    kodik,
     search: createOramaEngine(env.SEARCH_BUCKET),
     logger,
   };
@@ -127,9 +136,26 @@ async function runStage(env: IngestEnv, stage: Stage): Promise<Result<StageRepor
     collaps,
     tenrai,
     vibix,
+    kodik,
     search,
     logger,
   } = context(env);
+  if (stage === 'stills') {
+    const result = await runStills({
+      store,
+      source: kodik,
+      logger,
+      config: { limit: 5000, concurrency: 4 },
+    });
+    if (!result.ok) return fail(result.error);
+    return ok({
+      stage,
+      candidates: result.value.media,
+      enriched: result.value.updated,
+      visible: result.value.images,
+      feeds: { popular: 0, top250: 0, fresh: 0 },
+    });
+  }
   if (stage === 'vibix') {
     const result = await runAttach({
       store,
@@ -287,12 +313,13 @@ export default {
       raw !== 'anime' &&
       raw !== 'movies' &&
       raw !== 'collections' &&
-      raw !== 'vibix'
+      raw !== 'vibix' &&
+      raw !== 'stills'
     ) {
       return Response.json(
         {
           success: false,
-          error: 'stage must be pipeline, feeds, anime, movies, collections or vibix',
+          error: 'stage must be pipeline, feeds, anime, movies, collections, vibix or stills',
         },
         { status: 400 },
       );

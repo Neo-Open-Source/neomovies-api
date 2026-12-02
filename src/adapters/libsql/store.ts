@@ -9,6 +9,8 @@ export function createStore(sql: Sql, now: () => number = Date.now): Store {
     upsertCandidates: (candidates) => writers.upsertCandidates(sql, candidates, now()),
     upsertDetails: (items) => writers.upsertDetails(sql, items, now()),
     appendPlayers: (items, at) => writers.appendPlayers(sql, items, at),
+    readStillsTargets: (limit) => readers.readStillsTargets(sql, limit),
+    writeEpisodeImages: (items) => writers.writeEpisodeImages(sql, items),
     readFeedInputs: () => readers.readFeedInputs(sql),
     readUpdates: (limit, site) => readers.readUpdates(sql, limit, site),
     readFacets: (site) => readers.readFacets(sql, site),

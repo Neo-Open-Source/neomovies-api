@@ -200,6 +200,51 @@ export function readPendingKeys(
   });
 }
 
+export function readStillsTargets(
+  sql: Sql,
+  limit: number,
+): Promise<Result<import('../../core/ports').StillsTarget[]>> {
+  return attempt(async () => {
+    const result = await sql.execute({
+      sql: `SELECT m.key, m.external_ids, m.title, m.original_title, m.year,
+              (SELECT json_group_array(DISTINCT s.episode) FROM media_source s
+               WHERE s.media_id=m.id AND s.provider LIKE '%Kodik%' AND s.episode>0) AS episodes,
+              (SELECT COUNT(*) FROM media_episode_image e WHERE e.media_id=m.id) AS images
+            FROM media m WHERE m.visible=1
+              AND EXISTS (SELECT 1 FROM media_source s WHERE s.media_id=m.id AND s.provider LIKE '%Kodik%')
+            ORDER BY m.id LIMIT ?`,
+      args: [limit],
+    });
+    return collect(result.rows, (row) => {
+      const key = text(row.key);
+      const title = text(row.title);
+      if (key === null || title === null) return null;
+      const raw = text(row.episodes) ?? '[]';
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return null;
+      }
+      const episodes = Array.isArray(parsed)
+        ? parsed.flatMap((value) => {
+            const episode = Number(value);
+            return Number.isFinite(episode) && episode > 0 ? [episode] : [];
+          })
+        : [];
+      return {
+        key,
+        externalIds: externalIds(text(row.external_ids)),
+        title,
+        originalTitle: text(row.original_title),
+        year: num(row.year),
+        episodes,
+        images: num(row.images) ?? 0,
+      };
+    });
+  });
+}
+
 export function readState(sql: Sql, key: string): Promise<Result<string | null>> {
   return attempt(async () => {
     const result = await sql.execute({
