@@ -1,0 +1,78 @@
+name: ingest
+
+on:
+  schedule:
+    # 03:00 MSK — full pass, the catalog changes overnight at the sources
+    - cron: '0 0 * * *'
+    # 15:00 MSK — light refresh of feeds and pending keys
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+    inputs:
+      stages:
+        description: Comma-separated stages
+        type: string
+        default: pipeline,feeds
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+env:
+  TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+  TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+  TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+  YANI_API_URL: ${{ secrets.YANI_API_URL }}
+  YANI_APP_TOKEN: ${{ secrets.YANI_APP_TOKEN }}
+  SHIKIMORI_API_URL: ${{ secrets.SHIKIMORI_API_URL }}
+  SHIKIMORI_ROLES_URL: ${{ secrets.SHIKIMORI_ROLES_URL }}
+  ALLOHA_API_URL: ${{ secrets.ALLOHA_API_URL }}
+  ALLOHA_TOKEN: ${{ secrets.ALLOHA_TOKEN }}
+  COLLAPSE_SEARCH_URL: ${{ secrets.COLLAPSE_SEARCH_URL }}
+  COLLAPSE_EMBED_URL: ${{ secrets.COLLAPSE_EMBED_URL }}
+  COLLAPSE_TOKEN: ${{ secrets.COLLAPSE_TOKEN }}
+  KODIK_API_URL: ${{ secrets.KODIK_API_URL }}
+  KODIK_TOKEN: ${{ secrets.KODIK_TOKEN }}
+  VIBIX_API_URL: ${{ secrets.VIBIX_API_URL }}
+  VIBIX_EMBED_URL: ${{ secrets.VIBIX_EMBED_URL }}
+  VIBIX_API_TOKEN: ${{ secrets.VIBIX_API_TOKEN }}
+  R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+  R2_BUCKET: ${{ secrets.R2_BUCKET }}
+  R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+  R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: resolve stages
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_STAGES: ${{ inputs.stages }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "STAGES=$INPUT_STAGES" >> "$GITHUB_ENV"
+          elif [ "$SCHEDULE" = "0 0 * * *" ]; then
+            echo "STAGES=anime,movies,collections,pipeline,feeds" >> "$GITHUB_ENV"
+          else
+            echo "STAGES=pipeline,feeds" >> "$GITHUB_ENV"
+          fi
+
+      - name: run stages
+        run: npm run ingest -- "$STAGES"
+
+      - name: dump catalog
+        run: npm run dump
