@@ -1,7 +1,10 @@
+import { createOramaEngine } from '../adapters/orama/engine';
 import type { IngestEnv } from './ingest/context';
 import { runStage, STAGES, type Stage } from './ingest/stages';
 
 export type { IngestEnv } from './ingest/context';
+
+export type IngestWorkerEnv = IngestEnv & { SEARCH_BUCKET: R2Bucket };
 
 const CRON_STAGES: Record<string, Stage> = {
   '*/15 * * * *': 'pipeline',
@@ -14,23 +17,25 @@ const CRON_STAGES: Record<string, Stage> = {
 const isStage = (value: string | null): value is Stage =>
   value !== null && (STAGES as readonly string[]).includes(value);
 
+const search = (env: IngestWorkerEnv) => createOramaEngine(env.SEARCH_BUCKET);
+
 export default {
   async scheduled(
     controller: ScheduledController,
-    env: IngestEnv,
+    env: IngestWorkerEnv,
     ctx: ExecutionContext,
   ): Promise<void> {
     const stage = CRON_STAGES[controller.cron];
     if (stage === undefined) return;
     ctx.waitUntil(
-      runStage(env, stage).then((result) => {
+      runStage(env, stage, search(env)).then((result) => {
         if (result.ok) console.log(JSON.stringify({ stage, report: result.value }));
         else console.error(JSON.stringify({ stage, error: result.error }));
       }),
     );
   },
 
-  async fetch(request: Request, env: IngestEnv): Promise<Response> {
+  async fetch(request: Request, env: IngestWorkerEnv): Promise<Response> {
     if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
     if (env.ADMIN_TOKEN === undefined || request.headers.get('x-admin-token') !== env.ADMIN_TOKEN) {
       return new Response('Unauthorized', { status: 401 });
@@ -45,7 +50,7 @@ export default {
     }
 
     try {
-      const result = await runStage(env, stage);
+      const result = await runStage(env, stage, search(env));
       return Response.json(
         result.ok ? { success: true, data: result.value } : { success: false, error: result.error },
         { status: result.ok ? 200 : 502 },

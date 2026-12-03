@@ -2,13 +2,15 @@
 
 ## Repository
 
-Read-only catalog API for two sites plus an ingest worker that fills it. One domain
-core, adapters for every side effect, two Cloudflare Workers sharing a libSQL/Turso
-database. The API never writes; the ingest worker only writes and rebuilds the search
-snapshot in R2.
+Read-only catalog API for two sites plus an ingest job that fills it. One domain core,
+adapters for every side effect, one Cloudflare Worker serving HTTP, and a node CLI that
+runs the stages from GitHub Actions on a schedule. Both talk to the same libSQL/Turso
+database. The API never writes; ingest only writes and rebuilds the search snapshot in
+R2.
 
 `src/core/` is the domain and has no I/O. `src/adapters/` owns every effect.
-`src/workers/` are the two entry points. `tests/` runs against a temporary SQLite file.
+`src/workers/` is the HTTP entry point, `src/cli/` the scheduled one. `tests/` runs
+against a temporary SQLite file.
 
 | Path | Purpose |
 | --- | --- |
@@ -22,7 +24,9 @@ snapshot in R2.
 | `core/filters.ts` | feed filters used after the read |
 | `adapters/http/` | app, zod schemas, routes, response envelope, image proxy |
 | `adapters/libsql/` | schema, migrate, `read/*`, `write/*`, facades |
-| `adapters/orama/` | search engine and R2 snapshot |
+| `adapters/orama/` | search engine, R2 snapshot, S3 client for the node runtime |
+| `workers/ingest/` | stage table and context wiring shared by both entry points |
+| `cli/ingest.ts` | node entry: `npm run ingest -- <stage>[,<stage>]` |
 | `adapters/yani/` | anime catalog |
 | `adapters/tmdb/` | movie and tv feeds, ids, genres, countries, stills, themes |
 | `adapters/shikimori/` | rating lists and character art |
@@ -105,22 +109,33 @@ Explicit user instructions override these defaults.
 
 ## Ingest
 
-Cron or `POST /?stage=<stage>` with the `x-admin-token` header. No token answers 401,
-an unknown stage 400, a failed stage 502 with `{ success: false, error }`.
+`npm run ingest -- <stage>[,<stage>]` runs stages in order and keeps going after a
+failure, exiting non-zero if any stage failed. Configuration comes from `.env`, or from
+the job environment in Actions.
 
-| Stage | Cron | Work |
+| Stage | When | Work |
 | --- | --- | --- |
-| `pipeline` | every 15 min | collect, dedupe, enrich pending keys, write, rank, reindex |
-| `feeds` | :17 hourly | re-materialize the three feeds from existing rows |
-| `anime` | 03:23 | harvest the full YummyTV catalog |
-| `movies` | 04:47 | harvest TMDB feeds, enrich through Alloha and Collapse |
-| `collections` | 05:13 | discover thematic collections with ru/uk/en titles |
+| `pipeline` | both runs | collect, dedupe, enrich pending keys, write, rank, reindex |
+| `feeds` | both runs | re-materialize the three feeds from existing rows |
+| `anime` | nightly | harvest the full YummyTV catalog (340 pages of 50) |
+| `movies` | nightly | harvest TMDB feeds, enrich through Alloha and Collapse |
+| `collections` | nightly | discover thematic collections with ru/uk/en titles |
 | `vibix` | manual | attach Vibix players without touching other fields |
 | `stills` | manual | anime and dorama from Kodik, everything else from TMDB, Kodik fallback |
 
+`.github/workflows/ingest.yml` runs the nightly full pass (03:00 MSK) and a light
+`pipeline,feeds` refresh (15:00 MSK); `workflow_dispatch` takes a comma-separated
+`stages` input. The ingest worker keeps `POST /?stage=` behind `x-admin-token` as a
+remote trigger, answering 401 without the token, 400 for an unknown stage and 502 with
+`{ success: false, error }` when a stage fails.
+
 Every stage answers `{ stage, candidates, enriched, visible, feeds }`. A failing source
-is logged and skipped, never aborts the others. Reindex is best-effort: a failed index
-write is logged and the catalog keeps serving.
+is logged and skipped, never aborts the others. Reindex is best-effort: a failed
+snapshot write is logged and the catalog keeps serving.
+
+Each scheduled run ends with `npm run dump`, writing a gzipped SQL dump to the private
+R2 key `backups/catalog-<date>.sql.gz`. Restore into an empty database with
+`npm run restore -- <file> --local <path.db>` or omit `--local` to write to Turso.
 
 ## HTTP
 
@@ -149,8 +164,9 @@ shorter than `limit`. Lists, search, collections and schedule cache for 120 s wi
 
 Orama runs inside the API worker with `@orama/stemmers/russian`, stemming the index and
 the query. The snapshot is `catalog.json` in the `neowatch-search` R2 bucket, rewritten
-by ingest after every pipeline pass and loaded once per isolate. A new searchable field
-needs the Orama schema, the document mapping and `tests/orama.test.ts`.
+after every pipeline pass and loaded once per isolate: through the R2 binding in the
+worker, through the S3 API (`adapters/orama/s3.ts`, `R2_*` keys) in the node CLI. A new
+searchable field needs the Orama schema, the document mapping and `tests/orama.test.ts`.
 
 ## Checks
 
@@ -165,10 +181,28 @@ npm run lint
 - A bug fix starts with a failing test. Routes get a case in `tests/http.test.ts`, store
   behavior in the matching suite. No sleeps, no retries, no order dependence.
 - Dev servers: `npm run dev:api` and `npm run dev:ingest`.
+- Ingest against a real database is never part of a check: `npm run ingest -- pipeline`
+  needs `.env` and writes to Turso.
 
 ## Traps
 
-- `wrangler dev` needs `.dev.vars` as plain `KEY=value`; quoted tokens break it.
+- A scheduled workflow only fires on the default branch; until `feat/workers-catalog`
+  becomes the default, the cron in `ingest.yml` does nothing.
+- Do not deploy `wrangler.ingest.jsonc` with its crons while the Actions schedule is
+  live: the same stage would run twice. The worker crons go away at launch.
+- Never publish a catalog dump as an Actions artifact: the repository is public and
+  the dump contains third-party descriptions and player links. Dumps go to the
+  private R2 bucket only.
+- Keep the ingest workflow on `schedule` and `workflow_dispatch` only. A
+  `pull_request` trigger would hand repository secrets to code from a fork.
+- The node runtime cannot use Cloudflare globals: no `R2Bucket`, no `caches`, no
+  `ctx.waitUntil` outside `workers/`. `createContext` takes the search engine as an
+  argument for exactly this reason.
+- The R2 binding is not usable outside a worker. The CLI writes the snapshot with S3
+  keys (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`); they are an R2 API token, not a
+  Cloudflare API token, and only the dashboard can mint them.
+- `wrangler dev` needs `.dev.vars` as plain `KEY=value`; quoted tokens break it. The
+  node CLI reads `.env` in the same format and silently ignores a missing file.
 - The API caches its app per isolate (`app ??=`): a local schema change needs a restart.
 - The image proxy silently 404s unknown hosts and sizes. A new upstream means editing
   `UPSTREAMS` in `adapters/http/image.ts` and the frontend `imageSrc` helper.

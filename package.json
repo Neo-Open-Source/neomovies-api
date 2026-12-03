@@ -6,6 +6,9 @@
   "scripts": {
     "dev:api": "wrangler dev -c wrangler.api.jsonc",
     "dev:ingest": "wrangler dev -c wrangler.ingest.jsonc",
+    "ingest": "tsx src/cli/ingest.ts",
+    "dump": "tsx src/cli/dump.ts",
+    "restore": "tsx src/cli/restore.ts",
     "deploy:api": "wrangler deploy -c wrangler.api.jsonc",
     "deploy:ingest": "wrangler deploy -c wrangler.ingest.jsonc",
     "typecheck": "tsc --noEmit",
@@ -17,6 +20,7 @@
     "@libsql/client": "^0.18.0",
     "@orama/orama": "^3.1.18",
     "@orama/stemmers": "^3.1.18",
+    "aws4fetch": "^1.0.20",
     "hono": "^4.13.23",
     "p-limit": "^7.3.3",
     "zod": "^4.6.7"
@@ -25,6 +29,7 @@
     "@biomejs/biome": "^2.6.9",
     "@cloudflare/workers-types": "^5.20261127.1",
     "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.169.0"

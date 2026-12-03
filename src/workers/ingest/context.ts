@@ -3,7 +3,6 @@ import { createCollapsEnricher } from '../../adapters/collaps/client';
 import { createKodikStills } from '../../adapters/kodik/stills';
 import { remoteSql } from '../../adapters/libsql/client';
 import { createStore } from '../../adapters/libsql/store';
-import { createOramaEngine } from '../../adapters/orama/engine';
 import { createShikimoriSource } from '../../adapters/shikimori/client';
 import { createTenraiEnricher } from '../../adapters/tenrai/client';
 import { createTmdbBackdrops } from '../../adapters/tmdb/backdrops';
@@ -13,28 +12,28 @@ import { createTmdbMovies } from '../../adapters/tmdb/movies';
 import { createTmdbStills } from '../../adapters/tmdb/stills';
 import { createVibixEnricher } from '../../adapters/vibix/client';
 import { createYaniSource } from '../../adapters/yani/client';
+import type { SearchEngine } from '../../core/ports';
 import { routeStills } from '../../core/stills';
 
 export type IngestEnv = {
   TURSO_DATABASE_URL: string;
   TURSO_AUTH_TOKEN: string;
-  TMDB_API_KEY?: string;
-  ALLOHA_API_URL?: string;
-  ALLOHA_TOKEN?: string;
-  SEARCH_BUCKET: R2Bucket;
-  YANI_API_URL?: string;
-  YANI_APP_TOKEN?: string;
-  SHIKIMORI_API_URL?: string;
-  SHIKIMORI_ROLES_URL?: string;
-  ADMIN_TOKEN?: string;
-  COLLAPSE_SEARCH_URL?: string;
-  COLLAPSE_EMBED_URL?: string;
-  COLLAPSE_TOKEN?: string;
-  KODIK_API_URL?: string;
-  KODIK_TOKEN?: string;
-  VIBIX_API_URL?: string;
-  VIBIX_EMBED_URL?: string;
-  VIBIX_API_TOKEN?: string;
+  TMDB_API_KEY?: string | undefined;
+  ALLOHA_API_URL?: string | undefined;
+  ALLOHA_TOKEN?: string | undefined;
+  YANI_API_URL?: string | undefined;
+  YANI_APP_TOKEN?: string | undefined;
+  SHIKIMORI_API_URL?: string | undefined;
+  SHIKIMORI_ROLES_URL?: string | undefined;
+  ADMIN_TOKEN?: string | undefined;
+  COLLAPSE_SEARCH_URL?: string | undefined;
+  COLLAPSE_EMBED_URL?: string | undefined;
+  COLLAPSE_TOKEN?: string | undefined;
+  KODIK_API_URL?: string | undefined;
+  KODIK_TOKEN?: string | undefined;
+  VIBIX_API_URL?: string | undefined;
+  VIBIX_EMBED_URL?: string | undefined;
+  VIBIX_API_TOKEN?: string | undefined;
 };
 
 export type IngestContext = ReturnType<typeof createContext>;
@@ -48,7 +47,7 @@ const log = (event: {
   console.log(JSON.stringify(event));
 };
 
-export function createContext(env: IngestEnv) {
+export function createContext(env: IngestEnv, search: SearchEngine) {
   const tmdbKey = env.TMDB_API_KEY ?? '';
   const yani = createYaniSource({
     baseUrl: env.YANI_API_URL ?? 'https://api.yani.tv',
@@ -72,7 +71,7 @@ export function createContext(env: IngestEnv) {
 
   return {
     store: createStore(remoteSql(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)),
-    search: createOramaEngine(env.SEARCH_BUCKET),
+    search,
     logger: log,
     yani,
     shikimori,

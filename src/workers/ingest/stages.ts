@@ -5,6 +5,7 @@ import { runCollections } from '../../core/collections';
 import { FEEDS, type Feed } from '../../core/domain';
 import { runHarvest } from '../../core/harvest';
 import { runPipeline } from '../../core/pipeline';
+import type { SearchEngine } from '../../core/ports';
 import { rankFeeds } from '../../core/rank';
 import { fail, ok, type Result } from '../../core/result';
 import { runStills } from '../../core/stills';
@@ -41,8 +42,12 @@ const empty = (stage: Stage): StageReport => ({
   feeds: { popular: 0, top250: 0, fresh: 0 },
 });
 
-export async function runStage(env: IngestEnv, stage: Stage): Promise<Result<StageReport>> {
-  const ctx = createContext(env);
+export async function runStage(
+  env: IngestEnv,
+  stage: Stage,
+  search: SearchEngine,
+): Promise<Result<StageReport>> {
+  const ctx = createContext(env, search);
 
   switch (stage) {
     case 'stills': {
