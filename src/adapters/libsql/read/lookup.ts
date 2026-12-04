@@ -1,5 +1,4 @@
-import type { FeedCard, MediaFormat, UpdateItem } from '../../../core/domain';
-import { type Site, siteForKind } from '../../../core/domain';
+import type { FeedCard, MediaFormat, Site, UpdateItem } from '../../../core/domain';
 import { attempt, ok, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import { collect, FEED_COLUMNS, feedCardFromRow, mediaKind, num, text } from '../rows';
@@ -11,12 +10,14 @@ export function readUpdates(
 ): Promise<Result<UpdateItem[]>> {
   return attempt(async () => {
     const result = await sql.execute({
-      sql: `SELECT m.public_id, m.kind, m.format, m.title, m.poster, m.poster_original,
+      sql: `SELECT m.public_id, m.kind, m.library, m.format, m.title, m.poster, m.poster_original,
                    s.provider, s.season, s.episode, s.added_at
-            FROM media_source s JOIN media m ON m.id = s.media_id
-            WHERE m.visible = 1 AND s.added_at > 0
+            FROM media_source s INDEXED BY idx_source_added
+            JOIN media m ON m.id = s.media_id
+            WHERE s.added_at > 0 AND m.visible = 1
+              AND ${site === 'all' ? "m.library <> 'neodrama'" : 'm.library = ?'}
             ORDER BY s.added_at DESC LIMIT ?`,
-      args: [limit * 5],
+      args: site === 'all' ? [limit * 5] : [site, limit * 5],
     });
     const byId = new Map<number, UpdateItem>();
     const items: UpdateItem[] = [];
@@ -26,7 +27,9 @@ export function readUpdates(
       const addedAt = num(row.added_at);
       const kind = mediaKind(row.kind);
       if (id === null || title === null || addedAt === null) continue;
-      if (site !== 'all' && siteForKind(kind) !== site) continue;
+      const library = text(row.library);
+      if (library === 'neodrama') continue;
+      if (site !== 'all' && library !== site) continue;
       const existing = byId.get(id);
       if (existing !== undefined) {
         if (existing.episode === null && num(row.episode) !== null) {
@@ -62,7 +65,7 @@ export function findMediaByExternal(
   return attempt(async () => {
     const result = await sql.execute({
       sql: `SELECT ${FEED_COLUMNS} FROM media m JOIN media_external me ON me.media_id=m.id
-            WHERE me.provider=? AND me.external_id=? LIMIT 1`,
+            WHERE me.provider=? AND me.external_id=? AND m.library<>'neodrama' LIMIT 1`,
       args: [provider, id],
     });
     const row = result.rows[0];
@@ -84,7 +87,7 @@ export function findMediaByExternalBatch(
     });
     const result = await sql.execute({
       sql: `SELECT ${FEED_COLUMNS} FROM media m JOIN media_external me ON me.media_id=m.id
-            WHERE me.provider=@provider AND CAST(me.external_id AS INTEGER) IN (${names}) AND m.poster IS NOT NULL`,
+            WHERE me.provider=@provider AND CAST(me.external_id AS INTEGER) IN (${names}) AND m.poster IS NOT NULL AND m.library<>'neodrama'`,
       args: { provider, ...args },
     });
     const byTitle = new Map<string, ReturnType<typeof feedCardFromRow>>();
@@ -96,7 +99,7 @@ export function findMediaByExternalBatch(
       });
       const byTitleResult = await sql.execute({
         sql: `SELECT ${FEED_COLUMNS} FROM media m
-              WHERE LOWER(m.title) IN (${titleNames}) AND m.poster IS NOT NULL`,
+              WHERE LOWER(m.title) IN (${titleNames}) AND m.poster IS NOT NULL AND m.library<>'neodrama'`,
         args: titleArgs,
       });
       for (const item of collect(byTitleResult.rows, feedCardFromRow)) {

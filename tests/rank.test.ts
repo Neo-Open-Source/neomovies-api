@@ -73,6 +73,34 @@ describe('rankFeeds', () => {
     expect(ranked.fresh).toEqual([1, 2]);
   });
 
+  it('orders movie feeds by the TMDB list position', () => {
+    const movies = [
+      input({
+        id: 21,
+        kind: 'movie',
+        signals: [{ source: 'tmdb-popular-movie', position: 3, weight: 1, capturedAt: NOW }],
+      }),
+      input({
+        id: 22,
+        kind: 'movie',
+        signals: [{ source: 'tmdb-popular-movie', position: 1, weight: 1, capturedAt: NOW }],
+      }),
+      input({
+        id: 23,
+        kind: 'movie',
+        signals: [{ source: 'tmdb-top250-movie', position: 2, weight: 1, capturedAt: NOW }],
+      }),
+      input({
+        id: 24,
+        kind: 'movie',
+        signals: [{ source: 'tmdb-top250-movie', position: 1, weight: 1, capturedAt: NOW }],
+      }),
+    ];
+    const ranked = rankFeeds(movies, NOW);
+    expect(ranked.popular).toEqual([22, 21]);
+    expect(ranked.top250).toEqual([24, 23]);
+  });
+
   it('caps top250 at 250 and fresh at 500', () => {
     const inputs = Array.from({ length: 600 }, (_, index) =>
       input({ id: index + 1, votes: 5_000, lastPlayerAt: NOW - index }),

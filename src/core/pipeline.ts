@@ -69,14 +69,37 @@ async function collect(deps: PipelineDeps, report: PipelineReport): Promise<Cand
   return mergeCandidates(pages.flat());
 }
 
+const REMOTE_PLAYERS = new Set(['alloha', 'collaps']);
+
+function catalogKey(candidate: Candidate): string | null {
+  const ids = candidate.externalIds;
+  if (ids.tmdb !== null) return `tmdb:${ids.tmdb}`;
+  if (ids.imdb !== null) return `imdb:${ids.imdb}`;
+  if (ids.kp !== null) return `kp:${ids.kp}`;
+  return null;
+}
+
 async function enrich(
   deps: PipelineDeps,
   candidates: readonly Candidate[],
   report: PipelineReport,
 ): Promise<Result<{ key: string; detail: MediaDetail; visible: boolean }[]>> {
+  const catalog = await deps.store.readProviderPlayers({
+    tmdb: candidates.flatMap((candidate) =>
+      candidate.externalIds.tmdb === null ? [] : [candidate.externalIds.tmdb],
+    ),
+    imdb: candidates.flatMap((candidate) =>
+      candidate.externalIds.imdb === null ? [] : [candidate.externalIds.imdb],
+    ),
+    kp: candidates.flatMap((candidate) =>
+      candidate.externalIds.kp === null ? [] : [candidate.externalIds.kp],
+    ),
+  });
+  if (!catalog.ok) return fail(catalog.error);
   const pending = await deps.store.readPendingKeys(
     deps.config.enrichLimit,
     deps.config.keyPrefixes,
+    deps.clock(),
   );
   if (!pending.ok) return fail(pending.error);
   const byKey = new Map(candidates.map((candidate) => [candidate.key, candidate]));
@@ -88,10 +111,17 @@ async function enrich(
         limit(async () => {
           const candidate = byKey.get(key);
           if (candidate === undefined) return null;
-          let detail = { ...emptyDetail(), externalIds: { ...candidate.externalIds } };
+          const local = catalogKey(candidate);
+          const known = local === null ? [] : (catalog.value.get(local) ?? []);
+          let detail = {
+            ...emptyDetail(),
+            externalIds: { ...candidate.externalIds },
+            players: [...known],
+          };
           let current = candidate;
-          let succeeded = 0;
+          let succeeded = known.length > 0 ? 1 : 0;
           for (const enricher of deps.enrichers) {
+            if (known.length > 0 && REMOTE_PLAYERS.has(enricher.name)) continue;
             const result = await enricher.enrich(current);
             if (!result.ok) {
               report.failures.push(`${enricher.name}:${key} ${result.error}`);

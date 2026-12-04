@@ -8,13 +8,16 @@ export function readPendingKeys(
   sql: Sql,
   limit: number,
   prefixes: readonly string[],
+  now: number,
 ): Promise<Result<string[]>> {
   return attempt(async () => {
     const filter =
       prefixes.length === 0 ? '' : ` AND (${prefixes.map(() => 'key LIKE ?').join(' OR ')})`;
     const result = await sql.execute({
-      sql: `SELECT key FROM media WHERE detail_at IS NULL${filter} ORDER BY last_player_at DESC, created_at DESC LIMIT ?`,
-      args: [...prefixes.map((prefix) => `${prefix}%`), limit],
+      sql: `SELECT key FROM media
+            WHERE dead=0 AND (detail_at IS NULL OR (retry_at IS NOT NULL AND retry_at<=?))${filter}
+            ORDER BY last_player_at DESC, created_at DESC LIMIT ?`,
+      args: [now, ...prefixes.map((prefix) => `${prefix}%`), limit],
     });
     return collect(result.rows, (row) => text(row.key));
   });

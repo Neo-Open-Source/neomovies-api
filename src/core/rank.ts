@@ -62,33 +62,47 @@ function orderedIds(
     .map((item) => item.id);
 }
 
+function tmdbPosition(input: FeedInput, feed: Feed): number | null {
+  let best: number | null = null;
+  for (const signal of input.signals) {
+    if (!signal.source.startsWith(`tmdb-${feed}-`)) continue;
+    if (best === null || signal.position < best) best = signal.position;
+  }
+  return best;
+}
+
+function byTmdbPosition(inputs: readonly FeedInput[], feed: Feed, limit: number): number[] {
+  return inputs
+    .flatMap((input) => {
+      const position = tmdbPosition(input, feed);
+      return position === null ? [] : [{ id: input.id, position }];
+    })
+    .sort((a, b) => a.position - b.position || a.id - b.id)
+    .slice(0, limit)
+    .map((item) => item.id);
+}
+
+function isAnime(input: FeedInput): boolean {
+  return input.kind === 'anime' || input.kind === 'dorama';
+}
+
 const ANIME_SHARE = 3;
 const MOVIE_SHARE = 2;
 
-function blendedPopular(
-  inputs: readonly FeedInput[],
-  score: (input: FeedInput) => number,
-  limit: number,
-): number[] {
-  const scored = inputs
-    .map((input) => ({ id: input.id, value: score(input), kind: input.kind }))
-    .filter((item) => Number.isFinite(item.value) && item.value > 0)
-    .sort((a, b) => b.value - a.value || b.id - a.id);
-  const anime = scored.filter((item) => item.kind === 'anime' || item.kind === 'dorama');
-  const movies = scored.filter((item) => item.kind === 'movie' || item.kind === 'tv');
+function interleave(anime: readonly number[], movies: readonly number[], limit: number): number[] {
   const result: number[] = [];
   let animeIndex = 0;
   let movieIndex = 0;
   while (result.length < limit && (animeIndex < anime.length || movieIndex < movies.length)) {
     for (let step = 0; step < ANIME_SHARE && result.length < limit; step += 1) {
-      const item = anime[animeIndex];
+      const id = anime[animeIndex];
       animeIndex += 1;
-      if (item !== undefined) result.push(item.id);
+      if (id !== undefined) result.push(id);
     }
     for (let step = 0; step < MOVIE_SHARE && result.length < limit; step += 1) {
-      const item = movies[movieIndex];
+      const id = movies[movieIndex];
       movieIndex += 1;
-      if (item !== undefined) result.push(item.id);
+      if (id !== undefined) result.push(id);
     }
   }
   return result;
@@ -104,9 +118,27 @@ export function rankFeeds(inputs: readonly FeedInput[], now: number): Record<Fee
       : topPool.reduce((total, input) => total + (input.rating ?? 0), 0) / topPool.length;
   const fresh = inputs.filter((input) => input.lastPlayerAt !== null);
 
+  const popularAnime = orderedIds(
+    inputs.filter(isAnime),
+    (input) => popularScore(input, now),
+    2_000,
+  );
+  const popularMovies = byTmdbPosition(
+    inputs.filter((input) => !isAnime(input)),
+    'popular',
+    2_000,
+  );
+
+  const topAnime = orderedIds(topPool.filter(isAnime), (input) => topScore(input, poolMean), 250);
+  const topMovies = byTmdbPosition(
+    inputs.filter((input) => !isAnime(input)),
+    'top250',
+    250,
+  );
+
   return {
-    popular: blendedPopular(inputs, (input) => popularScore(input, now), 2_000),
-    top250: orderedIds(topPool, (input) => topScore(input, poolMean), 250),
+    popular: interleave(popularAnime, popularMovies, 4_000),
+    top250: interleave(topAnime, topMovies, 500),
     fresh: fresh
       .slice()
       .sort(

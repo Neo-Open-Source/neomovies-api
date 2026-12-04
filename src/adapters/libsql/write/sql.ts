@@ -13,8 +13,12 @@ export function chunks<T>(items: readonly T[], size = BATCH_SIZE): T[][] {
   return result;
 }
 
-export async function apply(sql: Sql, statements: readonly Stmt[]): Promise<Result<void>> {
-  for (const chunk of chunks(statements)) {
+export async function apply(
+  sql: Sql,
+  statements: readonly Stmt[],
+  size = BATCH_SIZE,
+): Promise<Result<void>> {
+  for (const chunk of chunks(statements, size)) {
     try {
       await sql.batch(chunk);
     } catch (error) {
@@ -29,7 +33,7 @@ export async function idsForKeys(
   keys: readonly string[],
 ): Promise<Result<Map<string, number>>> {
   const ids = new Map<string, number>();
-  for (const chunk of chunks(keys)) {
+  for (const chunk of chunks(keys, 400)) {
     const args: Record<string, Arg> = {};
     const names = chunk
       .map((key, index) => {

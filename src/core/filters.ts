@@ -2,7 +2,29 @@ import type { FeedCard, Site } from './domain';
 
 export type FeedFilter = 'all' | Site;
 
-const NON_JAPANESE = /Не японское|Китайское|Корейское|Тайваньское|Гонконгское/;
+export type BrowseQuery = {
+  sort: 'popular' | 'top250' | 'fresh';
+  page: number;
+  limit: number;
+  site: FeedFilter;
+  kind?: string | undefined;
+  yearFrom?: number | undefined;
+  yearTo?: number | undefined;
+  genres?: readonly string[] | undefined;
+  format?: string | undefined;
+  ageRating?: string | undefined;
+  status?: string | undefined;
+};
+
+export const NON_JAPANESE_GENRES = [
+  'Не японское',
+  'Китайское',
+  'Корейское',
+  'Тайваньское',
+  'Гонконгское',
+] as const;
+
+const NON_JAPANESE = new RegExp(NON_JAPANESE_GENRES.join('|'));
 
 const FILTERS: Record<FeedFilter, (item: FeedCard) => boolean> = {
   all: () => true,

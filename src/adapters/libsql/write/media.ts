@@ -6,10 +6,18 @@ import type {
   MediaDetail,
   Player,
 } from '../../../core/domain';
-import { episodeRange, newestEpisode } from '../../../core/episodes';
+import { libraryFor } from '../../../core/domain';
+import {
+  episodeRange,
+  lastSeason,
+  lastSeasonEpisode,
+  latestEpisodeRange,
+  newestEpisode,
+} from '../../../core/episodes';
 import { publicId } from '../../../core/public-id';
 import { errorMessage, fail, ok, type Result } from '../../../core/result';
 import type { Sql } from '../client';
+import { num } from '../rows';
 import { type Arg, apply, chunks, idsForKeys, type Stmt } from './sql';
 import {
   CHARACTER_INSERT,
@@ -31,21 +39,42 @@ export async function upsertCandidates(
   candidates: readonly Candidate[],
   now: number,
 ): Promise<Result<number>> {
-  if (candidates.length === 0) return ok(0);
+  const written = await writeCandidates(sql, candidates, now, null, null);
+  return written.ok ? ok(written.value.size) : fail(written.error);
+}
 
-  const existing = await sql.execute({
-    sql: 'SELECT public_id FROM media WHERE public_id IS NOT NULL',
-    args: [],
-  });
-  const taken = new Set(existing.rows.map((row) => Number(row.public_id)).filter(Number.isFinite));
+export async function seedCandidates(
+  sql: Sql,
+  candidates: readonly Candidate[],
+  now: number,
+  taken: Set<number>,
+): Promise<Result<Map<string, number>>> {
+  return writeCandidates(sql, candidates, now, taken, now);
+}
 
+async function writeCandidates(
+  sql: Sql,
+  candidates: readonly Candidate[],
+  now: number,
+  taken: Set<number> | null,
+  seededAt: number | null,
+): Promise<Result<Map<string, number>>> {
   const ids = new Map<string, number>();
-  for (const chunk of chunks(candidates)) {
+  if (candidates.length === 0) return ok(ids);
+
+  let pool = taken;
+  if (pool === null) {
+    const loaded = await readPublicIds(sql);
+    if (!loaded.ok) return fail(loaded.error);
+    pool = loaded.value;
+  }
+
+  for (const chunk of chunks(candidates, 300)) {
     try {
       const results = await sql.batch(
         chunk.map((candidate) => ({
           sql: MEDIA_UPSERT,
-          args: mediaArgs(candidate, now, publicId(taken)),
+          args: mediaArgs(candidate, now, publicId(pool), seededAt),
         })),
       );
       for (const result of results) {
@@ -85,17 +114,39 @@ export async function upsertCandidates(
     }
   }
 
-  const applied = await apply(sql, statements);
-  return applied.ok ? ok(ids.size) : fail(applied.error);
+  const applied = await apply(sql, statements, 400);
+  return applied.ok ? ok(ids) : fail(applied.error);
 }
 
-function mediaArgs(candidate: Candidate, now: number, id: number): Record<string, Arg> {
+export async function readPublicIds(sql: Sql): Promise<Result<Set<number>>> {
+  try {
+    const existing = await sql.execute({
+      sql: 'SELECT public_id FROM media WHERE public_id IS NOT NULL',
+      args: [],
+    });
+    return ok(
+      new Set(
+        existing.rows.map((row) => num(row.public_id)).filter((id): id is number => id !== null),
+      ),
+    );
+  } catch (error) {
+    return fail(errorMessage(error));
+  }
+}
+
+function mediaArgs(
+  candidate: Candidate,
+  now: number,
+  id: number,
+  seededAt: number | null,
+): Record<string, Arg> {
   const poster = imagePair(candidate.poster);
   return {
     key: candidate.key,
     publicId: id,
     kind: candidate.kind,
     format: candidate.format,
+    library: libraryFor(candidate.kind, candidate.countries),
     title: candidate.title,
     originalTitle: candidate.originalTitle,
     year: candidate.year,
@@ -112,6 +163,7 @@ function mediaArgs(candidate: Candidate, now: number, id: number): Record<string
     tags: JSON.stringify(candidate.tags),
     runtime: null,
     externalIds: JSON.stringify(candidate.externalIds),
+    detailAt: seededAt,
     createdAt: now,
     updatedAt: now,
   };
@@ -158,6 +210,7 @@ function detailArgs(
     known,
     detail.airedEpisodes,
   );
+  const added = latestEpisodeRange(known);
   const banner = imagePair(detail.banner);
   const hasExternal = Object.values(detail.externalIds).some((value) => value !== null);
 
@@ -174,10 +227,18 @@ function detailArgs(
     lastPlayerAt,
     lastEpisode: Math.max(playerEpisode ?? 0, detail.airedEpisodes ?? 0) || null,
     firstEpisode: episodeRange(known).from,
+    addedFrom: added.from,
+    addedTo: added.to,
+    lastSeason: lastSeason(detail.players),
+    lastSeasonEpisode: lastSeasonEpisode(detail.players),
     detailCountries: detail.countries.length > 0 ? JSON.stringify(detail.countries) : null,
     franchiseKey: detail.franchise?.key ?? null,
     nextEpisodeAt: detail.nextEpisodeAt,
     nextEpisode: detail.nextEpisode,
+    nextEpisodeFinale: detail.nextEpisodeFinale ? 1 : 0,
+    status: detail.status,
+    totalSeasons: detail.totalSeasons,
+    totalEpisodes: detail.totalEpisodes,
     titleEn: detail.titleEn,
     titleUk: detail.titleUk,
     updatedAt: now,

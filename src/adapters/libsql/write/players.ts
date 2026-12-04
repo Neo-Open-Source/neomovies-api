@@ -1,5 +1,11 @@
 import type { EpisodeImage, Player } from '../../../core/domain';
-import { episodeRange, newestEpisode } from '../../../core/episodes';
+import {
+  episodeRange,
+  lastSeason,
+  lastSeasonEpisode,
+  latestEpisodeRange,
+  newestEpisode,
+} from '../../../core/episodes';
 import { errorMessage, fail, ok, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import { num } from '../rows';
@@ -49,15 +55,14 @@ export async function appendPlayers(
   sql: Sql,
   items: readonly { key: string; players: readonly Player[] }[],
   now: number,
+  known: ReadonlyMap<string, number> = new Map(),
 ): Promise<Result<number>> {
   if (items.length === 0) return ok(0);
 
-  const resolved = await idsForKeys(
-    sql,
-    items.map((item) => item.key),
-  );
+  const missing = items.map((item) => item.key).filter((key) => !known.has(key));
+  const resolved = await idsForKeys(sql, missing);
   if (!resolved.ok) return fail(resolved.error);
-  const ids = resolved.value;
+  const ids = new Map([...known, ...resolved.value]);
 
   const statements: Stmt[] = [];
   let added = 0;
@@ -88,6 +93,7 @@ export async function appendPlayers(
     const dated = players.filter((player) => player.addedAt > 0);
     const known = dated.length > 0 ? dated : players;
     const newest = newestEpisode(known);
+    const latest = latestEpisodeRange(players);
     statements.push({
       sql: PLAYER_META_UPDATE,
       args: {
@@ -95,12 +101,16 @@ export async function appendPlayers(
         lastPlayerAt: newest.addedAt,
         lastEpisode: Math.max(newest.episode ?? 0, episodeRange(known).to ?? 0) || null,
         firstEpisode: episodeRange(known).from,
+        lastSeason: lastSeason(players),
+        lastSeasonEpisode: lastSeasonEpisode(players),
+        addedFrom: latest.from,
+        addedTo: latest.to,
         updatedAt: now,
       },
     });
   }
 
-  const applied = await apply(sql, statements);
+  const applied = await apply(sql, statements, 400);
   return applied.ok ? ok(added) : fail(applied.error);
 }
 
@@ -109,7 +119,7 @@ async function readStoredPlayers(
   mediaIds: readonly number[],
 ): Promise<Result<Map<number, StoredPlayer[]>>> {
   const byMedia = new Map<number, StoredPlayer[]>();
-  for (const chunk of chunks(mediaIds)) {
+  for (const chunk of chunks(mediaIds, 400)) {
     const args: Record<string, Arg> = {};
     const names = chunk
       .map((mediaId, index) => {

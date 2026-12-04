@@ -1,5 +1,5 @@
-import type { FeedCard, MediaKind, MediaStatus } from '../../core/domain';
-import { MEDIA_KINDS, MEDIA_STATUSES, siteForKind } from '../../core/domain';
+import type { FeedCard, Library, MediaKind, MediaStatus } from '../../core/domain';
+import { MEDIA_KINDS, MEDIA_STATUSES, siteForLibrary } from '../../core/domain';
 import { externalIds, genreList } from './codec';
 
 export type Cell = string | number | bigint | Uint8Array | ArrayBuffer | null | undefined;
@@ -34,22 +34,20 @@ export function status(value: Cell): MediaStatus {
   return MEDIA_STATUSES.includes(raw as MediaStatus) ? (raw as MediaStatus) : 'released';
 }
 
-const NEWEST_DATED = `(SELECT MAX(a.added_at) FROM media_source a
-  WHERE a.media_id=m.id AND a.episode>0 AND a.added_at>0)`;
-
-export const FEED_COLUMNS = `m.public_id, m.kind, m.format, m.title, m.original_title, m.year,
+export const FEED_COLUMNS = `m.public_id, m.kind, m.library, m.format, m.title, m.original_title, m.year,
   m.poster, m.poster_original, m.description, m.age_rating, m.rating, m.votes, m.status, m.genres,
-  m.external_ids, m.last_player_at, m.last_episode, m.first_episode,
-  (SELECT MIN(s.episode) FROM media_source s
-    WHERE s.media_id=m.id AND s.episode>0 AND s.added_at=${NEWEST_DATED}) AS added_from,
-  (SELECT MAX(s.episode) FROM media_source s
-    WHERE s.media_id=m.id AND s.episode>0 AND s.added_at=${NEWEST_DATED}) AS added_to`;
+  m.external_ids, m.last_player_at, m.last_episode, m.first_episode, m.last_season, m.last_season_episode, m.added_from, m.added_to`;
+
+export const BROWSE_COLUMNS = `m.public_id, m.kind, m.library, m.format, m.title, m.original_title, m.year,
+  m.poster, m.poster_original, m.age_rating, m.rating, m.votes, m.status, m.genres,
+  m.external_ids, m.last_player_at, m.last_episode, m.first_episode, m.last_season, m.last_season_episode, m.added_from, m.added_to`;
 
 export function feedCardFromRow(row: Record<string, Cell>): FeedCard | null {
   const id = num(row.public_id);
   const title = text(row.title);
   const kind = text(row.kind);
   if (id === null || title === null || kind === null) return null;
+  const library = (text(row.library) ?? 'neowatch') as Library;
   return {
     id,
     kind: kind as FeedCard['kind'],
@@ -69,8 +67,10 @@ export function feedCardFromRow(row: Record<string, Cell>): FeedCard | null {
     addedAt: num(row.last_player_at),
     lastEpisode: num(row.last_episode),
     firstEpisode: num(row.first_episode),
+    lastSeason: num(row.last_season),
+    lastSeasonEpisode: num(row.last_season_episode),
     addedFrom: num(row.added_from),
     addedTo: num(row.added_to),
-    site: siteForKind(kind as FeedCard['kind']),
+    site: siteForLibrary(library),
   };
 }
