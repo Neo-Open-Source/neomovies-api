@@ -7,8 +7,38 @@ export type MediaKind = (typeof MEDIA_KINDS)[number];
 export const SITES = ['neoani', 'neowatch'] as const;
 export type Site = (typeof SITES)[number];
 
+export const LIBRARIES = ['neowatch', 'neoani', 'neodrama'] as const;
+export type Library = (typeof LIBRARIES)[number];
+
+const EASTERN_COUNTRIES = new Set([
+  'Корея Южная',
+  'Корея Северная',
+  'Китай',
+  'Тайвань',
+  'Гонконг',
+  'Япония',
+  'Таиланд',
+  'Турция',
+  'Индия',
+  'Индонезия',
+  'Вьетнам',
+]);
+
+export function libraryFor(kind: MediaKind, countries: readonly string[] = []): Library {
+  if (kind === 'anime') return 'neoani';
+  if (kind === 'dorama') return 'neodrama';
+  if (kind === 'tv' && countries.some((country) => EASTERN_COUNTRIES.has(country))) {
+    return 'neodrama';
+  }
+  return 'neowatch';
+}
+
 export function siteForKind(kind: MediaKind): Site {
   return kind === 'anime' || kind === 'dorama' ? 'neoani' : 'neowatch';
+}
+
+export function siteForLibrary(library: Library): Site {
+  return library === 'neoani' ? 'neoani' : 'neowatch';
 }
 
 export const MEDIA_STATUSES = ['ongoing', 'released', 'anons'] as const;
@@ -49,6 +79,34 @@ export function mergeExternalIds(target: ExternalIds, source: ExternalIds): void
 
 export type Rating = { source: string; value: number; votes: number };
 
+export type PosterTarget = {
+  providerId: string;
+  kp: number | null;
+  tmdb: number | null;
+  isSeries: boolean;
+};
+
+export type ProviderItem = {
+  providerId: string;
+  kp: number | null;
+  imdb: string | null;
+  tmdb: number | null;
+  title: string;
+  originalTitle: string | null;
+  year: number | null;
+  country: string;
+  isSeries: boolean;
+  poster: string | null;
+  description: string | null;
+  genres: string[];
+  rating: number | null;
+  ageRating: string | null;
+  runtime: number | null;
+  releaseDate: string | null;
+  players: Player[];
+  addedAt: number;
+};
+
 export type Player = {
   provider: string;
   translation: string;
@@ -56,6 +114,12 @@ export type Player = {
   season: number | null;
   episode: number | null;
   addedAt: number;
+};
+
+export type SeasonStat = {
+  season: number;
+  episodes: number;
+  firstEpisode: number;
 };
 
 export type Character = {
@@ -98,8 +162,12 @@ export type MediaDetail = {
   franchise: Franchise | null;
   runtime: number | null;
   banner: string | null;
+  status: MediaStatus | null;
+  totalSeasons: number | null;
+  totalEpisodes: number | null;
   nextEpisodeAt: number | null;
   nextEpisode: number | null;
+  nextEpisodeFinale: boolean;
   airedEpisodes: number | null;
   episodeImages: EpisodeImage[];
   countries: string[];
@@ -117,8 +185,12 @@ export function emptyDetail(): MediaDetail {
     franchise: null,
     runtime: null,
     banner: null,
+    status: null,
+    totalSeasons: null,
+    totalEpisodes: null,
     nextEpisodeAt: null,
     nextEpisode: null,
+    nextEpisodeFinale: false,
     airedEpisodes: null,
     episodeImages: [],
     countries: [],
@@ -135,6 +207,7 @@ export type ScheduleItem = {
   poster: string | null;
   at: number;
   episode: number | null;
+  finale: boolean;
   posterOriginal?: string | null;
   site: Site;
 };
@@ -163,11 +236,14 @@ export type Media = {
   runtime: number | null;
   nextEpisodeAt: number | null;
   nextEpisode: number | null;
-  episodeImages: EpisodeImage[];
+  totalSeasons: number | null;
+  totalEpisodes: number | null;
   titleEn: string | null;
   titleUk: string | null;
   externalIds: ExternalIds;
   ratings: Rating[];
+  seasonStats: SeasonStat[];
+  episodes: number[];
   players: Player[];
   characters: Character[];
   aliases: string[];
@@ -198,6 +274,8 @@ export type FeedCard = Pick<
   addedAt: number | null;
   lastEpisode: number | null;
   firstEpisode?: number | null;
+  lastSeason?: number | null;
+  lastSeasonEpisode?: number | null;
   addedFrom?: number | null;
   addedTo?: number | null;
   site: Site;
@@ -294,6 +372,7 @@ export type FeedInput = {
 export type SearchDocument = {
   id: number;
   kind: MediaKind;
+  library: Library;
   format: MediaFormat | null;
   title: string;
   originalTitle: string | null;

@@ -13,6 +13,8 @@ import type {
   MediaDetail,
   MediaKind,
   Player,
+  PosterTarget,
+  ProviderItem,
   ScheduleItem,
   SearchDocument,
   SearchPage,
@@ -20,19 +22,38 @@ import type {
   Site,
   UpdateItem,
 } from './domain';
-import type { FeedFilter } from './filters';
+import type { DetailPayload } from './detail-page';
+import type { BrowseQuery, FeedFilter } from './filters';
 import type { Result } from './result';
 import type { SimilarCandidate } from './similar';
+
+export type MediaReadOptions = {
+  season?: number | 'auto';
+  episode?: number;
+  players?: boolean;
+};
+
+export type StillsQuery = {
+  season: number | null;
+  from?: number;
+  to?: number;
+};
 
 export type Store = {
   migrate(): Promise<Result<void>>;
   upsertCandidates(candidates: readonly Candidate[]): Promise<Result<number>>;
+  seedCandidates(
+    candidates: readonly Candidate[],
+    taken: Set<number>,
+  ): Promise<Result<Map<string, number>>>;
+  readPublicIds(): Promise<Result<Set<number>>>;
   upsertDetails(
     items: readonly { key: string; detail: MediaDetail; visible: boolean }[],
   ): Promise<Result<number>>;
   appendPlayers(
     items: readonly { key: string; players: readonly Player[] }[],
     at: number,
+    known?: ReadonlyMap<string, number>,
   ): Promise<Result<number>>;
   readStillsTargets(limit: number): Promise<Result<StillsTarget[]>>;
   writeEpisodeImages(
@@ -41,6 +62,7 @@ export type Store = {
   readFeedInputs(): Promise<Result<FeedInput[]>>;
   readUpdates(limit: number, site: Site | 'all'): Promise<Result<UpdateItem[]>>;
   readFacets(site: Site | 'all'): Promise<Result<Facets>>;
+  refreshFacets(at: number): Promise<Result<void>>;
   readCollections(): Promise<Result<CollectionRecord[]>>;
   readCollection(key: string): Promise<Result<CollectionDetailRecord | null>>;
   writeCollection(
@@ -66,8 +88,43 @@ export type Store = {
     limit: number,
     site?: FeedFilter,
   ): Promise<Result<{ items: FeedCard[]; total: number; generatedAt: number }>>;
-  readMedia(id: number): Promise<Result<Media | null>>;
-  readPendingKeys(limit: number, prefixes?: readonly string[]): Promise<Result<string[]>>;
+  readBrowse(query: BrowseQuery): Promise<Result<{ items: FeedCard[]; total: number }>>;
+  readMedia(id: number, options?: MediaReadOptions): Promise<Result<Media | null>>;
+  readDetail(id: number): Promise<Result<DetailPayload | null>>;
+  readEpisodeImages(id: number, query: StillsQuery): Promise<Result<EpisodeImage[]>>;
+  readPendingKeys(
+    limit: number,
+    prefixes?: readonly string[],
+    now?: number,
+  ): Promise<Result<string[]>>;
+  upsertProviderItems(
+    provider: string,
+    items: readonly ProviderItem[],
+    at: number,
+  ): Promise<Result<number>>;
+  readProviderPlayers(ids: {
+    tmdb: readonly number[];
+    imdb: readonly string[];
+    kp: readonly number[];
+  }): Promise<Result<Map<string, Player[]>>>;
+  readProviderTargets(
+    provider: string,
+    limit: number,
+    now?: number,
+  ): Promise<Result<ProviderItem[]>>;
+  readPosterTargets(limit: number): Promise<Result<PosterTarget[]>>;
+  writePosters(
+    items: readonly { target: PosterTarget; poster: string | null; checked: boolean }[],
+  ): Promise<Result<number>>;
+  markFilled(): Promise<Result<number>>;
+  readMediaKeysByExternal(
+    provider: string,
+    ids: readonly string[],
+  ): Promise<Result<Map<string, string>>>;
+  markProviderMatched(provider: string, ids: readonly string[], at: number): Promise<Result<void>>;
+  markProviderMissed(provider: string, ids: readonly string[], at: number): Promise<Result<void>>;
+  markVisible(keys: readonly string[]): Promise<Result<number>>;
+  pruneDead(before: number): Promise<Result<number>>;
   readState(key: string): Promise<Result<string | null>>;
   writeState(key: string, value: string, at: number): Promise<Result<void>>;
 };

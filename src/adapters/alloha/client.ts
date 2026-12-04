@@ -44,7 +44,7 @@ function player(
   };
 }
 
-function collectPlayers(data: NonNullable<AllohaData>): Player[] {
+export function collectPlayers(data: NonNullable<AllohaData>): Player[] {
   const players: Player[] = [];
   const fallbackDate = Object.values(data.translation_iframe).reduce(
     (latest, item) => Math.max(latest, addedAt(item.date)),

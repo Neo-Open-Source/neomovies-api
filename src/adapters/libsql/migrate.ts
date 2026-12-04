@@ -10,21 +10,42 @@ const COLUMNS = [
   { table: 'media', name: 'tags', type: "TEXT DEFAULT '[]'" },
   { table: 'media', name: 'last_episode', type: 'INTEGER' },
   { table: 'media', name: 'first_episode', type: 'INTEGER' },
+  { table: 'media', name: 'last_season', type: 'INTEGER' },
+  { table: 'media', name: 'last_season_episode', type: 'INTEGER' },
+  { table: 'media', name: 'added_from', type: 'INTEGER' },
+  { table: 'media', name: 'added_to', type: 'INTEGER' },
   { table: 'media', name: 'banner', type: 'TEXT' },
   { table: 'media', name: 'franchise_key', type: 'TEXT' },
   { table: 'media', name: 'next_episode_at', type: 'INTEGER' },
   { table: 'media', name: 'next_episode', type: 'INTEGER' },
+  { table: 'media', name: 'next_episode_finale', type: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'media', name: 'total_seasons', type: 'INTEGER' },
+  { table: 'media', name: 'total_episodes', type: 'INTEGER' },
   { table: 'media', name: 'title_en', type: 'TEXT' },
   { table: 'media', name: 'title_uk', type: 'TEXT' },
   { table: 'media', name: 'poster_original', type: 'TEXT' },
   { table: 'media', name: 'banner_original', type: 'TEXT' },
   { table: 'media', name: 'public_id', type: 'INTEGER' },
+  { table: 'media', name: 'library', type: "TEXT NOT NULL DEFAULT 'neowatch'" },
+  { table: 'media', name: 'misses', type: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'media', name: 'retry_at', type: 'INTEGER' },
+  { table: 'media', name: 'dead', type: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'media_character', name: 'va_image', type: 'TEXT' },
   { table: 'media_character', name: 'image_original', type: 'TEXT' },
   { table: 'media_character', name: 'va_image_original', type: 'TEXT' },
   { table: 'franchise_entry', name: 'poster', type: 'TEXT' },
   { table: 'franchise_entry', name: 'poster_original', type: 'TEXT' },
   { table: 'franchise_entry', name: 'relation', type: 'TEXT' },
+  { table: 'provider_item', name: 'attempts', type: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'provider_item', name: 'retry_at', type: 'INTEGER' },
+  { table: 'provider_item', name: 'poster', type: 'TEXT' },
+  { table: 'provider_item', name: 'poster_checked_at', type: 'INTEGER' },
+  { table: 'provider_item', name: 'description', type: 'TEXT' },
+  { table: 'provider_item', name: 'genres', type: "TEXT NOT NULL DEFAULT '[]'" },
+  { table: 'provider_item', name: 'rating', type: 'REAL' },
+  { table: 'provider_item', name: 'age_rating', type: 'TEXT' },
+  { table: 'provider_item', name: 'runtime', type: 'INTEGER' },
+  { table: 'provider_item', name: 'release_date', type: 'TEXT' },
 ] as const;
 
 export function migrate(sql: Sql): Promise<Result<void>> {
@@ -54,6 +75,7 @@ export function migrate(sql: Sql): Promise<Result<void>> {
         { sql: 'ALTER TABLE media_episode_image_v2 RENAME TO media_episode_image' },
       ]);
     }
+    const added: string[] = [];
     for (const column of COLUMNS) {
       const info = await sql.execute({ sql: `PRAGMA table_info(${column.table})`, args: [] });
       if (info.rows.some((row) => row.name === column.name)) continue;
@@ -61,7 +83,53 @@ export function migrate(sql: Sql): Promise<Result<void>> {
         sql: `ALTER TABLE ${column.table} ADD COLUMN ${column.name} ${column.type}`,
         args: [],
       });
+      added.push(column.name);
     }
+    if (added.includes('added_from')) {
+      const latest = `(SELECT MAX(a.added_at) FROM media_source a
+        WHERE a.media_id=media.id AND a.episode>0 AND a.added_at>0)`;
+      await sql.execute({
+        sql: `UPDATE media SET
+          added_from=(SELECT MIN(s.episode) FROM media_source s
+            WHERE s.media_id=media.id AND s.episode>0 AND s.added_at=${latest}),
+          added_to=(SELECT MAX(s.episode) FROM media_source s
+            WHERE s.media_id=media.id AND s.episode>0 AND s.added_at=${latest})`,
+        args: [],
+      });
+    }
+    if (added.includes('last_season')) {
+      await sql.execute({
+        sql: `UPDATE media SET last_season=(SELECT MAX(s.season) FROM media_source s
+          WHERE s.media_id=media.id AND s.season>0 AND s.episode>0)`,
+        args: [],
+      });
+    }
+    if (added.includes('last_season_episode')) {
+      await sql.execute({
+        sql: `UPDATE media SET last_season_episode=(SELECT MAX(s.episode) FROM media_source s
+          WHERE s.media_id=media.id AND s.season=media.last_season AND s.episode>0)
+          WHERE media.last_season IS NOT NULL`,
+        args: [],
+      });
+    }
+    await sql.batch([
+      {
+        sql: "UPDATE media SET library='neoani' WHERE kind='anime' AND library<>'neoani'",
+        args: [],
+      },
+      {
+        sql: "UPDATE media SET library='neodrama' WHERE kind='dorama' AND library<>'neodrama'",
+        args: [],
+      },
+      {
+        sql: `UPDATE media SET library='neodrama' WHERE kind='tv' AND library='neowatch'
+              AND (countries LIKE '%Корея%' OR countries LIKE '%Китай%' OR countries LIKE '%Тайвань%'
+                OR countries LIKE '%Гонконг%' OR countries LIKE '%Япония%' OR countries LIKE '%Таиланд%'
+                OR countries LIKE '%Турция%' OR countries LIKE '%Индия%' OR countries LIKE '%Индонезия%'
+                OR countries LIKE '%Вьетнам%')`,
+        args: [],
+      },
+    ]);
     const existing = await sql.execute({
       sql: 'SELECT public_id FROM media WHERE public_id IS NOT NULL',
       args: [],

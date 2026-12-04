@@ -5,6 +5,7 @@ export const SCHEMA: readonly string[] = [
     key TEXT NOT NULL UNIQUE,
     kind TEXT NOT NULL,
     format TEXT,
+    library TEXT NOT NULL DEFAULT 'neowatch',
     title TEXT NOT NULL,
     original_title TEXT,
     year INTEGER,
@@ -30,9 +31,19 @@ export const SCHEMA: readonly string[] = [
     last_player_at INTEGER,
     last_episode INTEGER,
     first_episode INTEGER,
+    last_season INTEGER,
+    last_season_episode INTEGER,
+    added_from INTEGER,
+    added_to INTEGER,
+    misses INTEGER NOT NULL DEFAULT 0,
+    retry_at INTEGER,
+    dead INTEGER NOT NULL DEFAULT 0,
     franchise_key TEXT,
     next_episode_at INTEGER,
     next_episode INTEGER,
+    next_episode_finale INTEGER NOT NULL DEFAULT 0,
+    total_seasons INTEGER,
+    total_episodes INTEGER,
     title_en TEXT,
     title_uk TEXT,
     created_at INTEGER NOT NULL,
@@ -40,6 +51,16 @@ export const SCHEMA: readonly string[] = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_media_public_id ON media(public_id)`,
   `CREATE INDEX IF NOT EXISTS idx_media_visible ON media(visible, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_media_browse ON media(visible, votes DESC, rating DESC, last_player_at DESC, id DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_media_browse_library ON media(visible, library, votes DESC, rating DESC, last_player_at DESC, id DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_media_browse_top ON media(visible, rating DESC, votes DESC, id DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_media_browse_fresh ON media(visible, last_player_at DESC, id DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_media_browse_fresh_library ON media(visible, library, last_player_at DESC, id DESC)`,
+  `CREATE TABLE IF NOT EXISTS facet (
+    site TEXT PRIMARY KEY,
+    payload TEXT NOT NULL,
+    computed_at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS media_external (
     media_id INTEGER NOT NULL,
     provider TEXT NOT NULL,
@@ -66,6 +87,7 @@ export const SCHEMA: readonly string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_source_added ON media_source(added_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_source_media_episode ON media_source(media_id, episode)`,
+  `CREATE INDEX IF NOT EXISTS idx_source_media_season_episode ON media_source(media_id, season, episode)`,
   `CREATE TABLE IF NOT EXISTS media_character (
     media_id INTEGER NOT NULL,
     character_id INTEGER NOT NULL,
@@ -151,4 +173,44 @@ export const SCHEMA: readonly string[] = [
     position INTEGER NOT NULL,
     PRIMARY KEY (collection_id, media_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS provider_item (
+    provider TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    kp INTEGER,
+    imdb TEXT,
+    tmdb INTEGER,
+    title TEXT NOT NULL,
+    original_title TEXT,
+    year INTEGER,
+    country TEXT,
+    is_series INTEGER NOT NULL DEFAULT 0,
+    poster TEXT,
+    poster_checked_at INTEGER,
+    description TEXT,
+    genres TEXT NOT NULL DEFAULT '[]',
+    rating REAL,
+    age_rating TEXT,
+    runtime INTEGER,
+    release_date TEXT,
+    players TEXT NOT NULL DEFAULT '[]',
+    added_at INTEGER NOT NULL,
+    matched_at INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    retry_at INTEGER,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (provider, provider_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_provider_tmdb ON provider_item(provider, tmdb)`,
+  `CREATE INDEX IF NOT EXISTS idx_provider_imdb ON provider_item(provider, imdb)`,
+  `CREATE INDEX IF NOT EXISTS idx_provider_kp ON provider_item(provider, kp)`,
+  `CREATE INDEX IF NOT EXISTS idx_provider_unmatched ON provider_item(provider, matched_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_provider_unmatched_added ON provider_item(provider, matched_at, added_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_provider_poster_pending ON provider_item(provider, poster_checked_at)`,
 ];
+
+const TABLE_NAME = /^CREATE TABLE IF NOT EXISTS "?(\w+)"?/;
+
+export const TABLES: readonly string[] = SCHEMA.flatMap((statement) => {
+  const match = TABLE_NAME.exec(statement);
+  return match?.[1] === undefined ? [] : [match[1]];
+});

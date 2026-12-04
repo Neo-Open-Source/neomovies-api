@@ -40,6 +40,15 @@ export function normalizeFormat(raw: string | null | undefined): MediaFormat | n
   return FORMATS[raw.trim().toLowerCase()] ?? null;
 }
 
+export function splitCountries(raw: string): string[] {
+  const seen = new Set<string>();
+  for (const part of raw.split(',')) {
+    const value = part.trim();
+    if (value !== '') seen.add(value);
+  }
+  return [...seen];
+}
+
 export function imageUrl(
   raw: string | null | undefined,
   base = 'https://shikimori.rip',

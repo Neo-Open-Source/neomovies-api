@@ -25,7 +25,7 @@ const Season = z
   })
   .catch({ iframe: '', episodes: {} });
 
-const Data = z
+export const AllohaDataSchema = z
   .object({
     name: Text,
     original_name: Text,
@@ -58,8 +58,13 @@ const Data = z
 export const AllohaDetailSchema = z.object({
   status: Text,
   error_info: Text.nullish(),
-  data: Data.nullable().catch(null),
+  data: AllohaDataSchema.nullable().catch(null),
 });
 
 export type AllohaData = z.infer<typeof AllohaDetailSchema>['data'];
+export type AllohaListItem = z.infer<typeof AllohaDataSchema> & {
+  country: string;
+  category_id: number;
+  date: string;
+};
 export type AllohaTranslation = z.infer<typeof Translation>;

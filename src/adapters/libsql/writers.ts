@@ -1,3 +1,13 @@
 export { replaceFeed, writeCollection, writeState } from './write/catalog';
-export { upsertCandidates, upsertDetails } from './write/media';
+export { refreshFacets } from './write/facets';
+export { readPublicIds, seedCandidates, upsertCandidates, upsertDetails } from './write/media';
 export { appendPlayers, writeEpisodeImages } from './write/players';
+export {
+  markFilled,
+  markProviderMatched,
+  markProviderMissed,
+  markVisible,
+  pruneDead,
+  upsertProviderItems,
+  writePosters,
+} from './write/provider';

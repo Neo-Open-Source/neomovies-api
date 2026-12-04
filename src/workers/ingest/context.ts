@@ -1,6 +1,8 @@
+import { fetchCatalogPage } from '../../adapters/alloha/catalog';
 import { createAllohaEnricher } from '../../adapters/alloha/client';
 import { createCollapsEnricher } from '../../adapters/collaps/client';
 import { createKodikStills } from '../../adapters/kodik/stills';
+import { createKpPosters } from '../../adapters/kp/posters';
 import { remoteSql } from '../../adapters/libsql/client';
 import { createStore } from '../../adapters/libsql/store';
 import { createShikimoriSource } from '../../adapters/shikimori/client';
@@ -9,6 +11,7 @@ import { createTmdbBackdrops } from '../../adapters/tmdb/backdrops';
 import { createTmdbEnricher } from '../../adapters/tmdb/client';
 import { createTmdbIds } from '../../adapters/tmdb/ids';
 import { createTmdbMovies } from '../../adapters/tmdb/movies';
+import { createTmdbPosters } from '../../adapters/tmdb/posters';
 import { createTmdbStills } from '../../adapters/tmdb/stills';
 import { createVibixEnricher } from '../../adapters/vibix/client';
 import { createYaniSource } from '../../adapters/yani/client';
@@ -21,6 +24,13 @@ export type IngestEnv = {
   TMDB_API_KEY?: string | undefined;
   ALLOHA_API_URL?: string | undefined;
   ALLOHA_TOKEN?: string | undefined;
+  CATALOG_PAGES?: string | undefined;
+  CATALOG_FULL?: string | undefined;
+  SEED_LIMIT?: string | undefined;
+  SEED_BATCH?: string | undefined;
+  POSTER_LIMIT?: string | undefined;
+  POSTER_BATCH?: string | undefined;
+  POSTER_CONCURRENCY?: string | undefined;
   YANI_API_URL?: string | undefined;
   YANI_APP_TOKEN?: string | undefined;
   SHIKIMORI_API_URL?: string | undefined;
@@ -64,6 +74,10 @@ export function createContext(env: IngestEnv, search: SearchEngine) {
     embedUrl: env.VIBIX_EMBED_URL ?? 'https://river-3-329.kinescopecdn.net',
     token: env.VIBIX_API_TOKEN ?? '',
   });
+  const allohaCatalog = {
+    baseUrl: env.ALLOHA_API_URL ?? 'https://api.apbugall.org/',
+    token: env.ALLOHA_TOKEN ?? '',
+  };
   const kodik = createKodikStills({
     apiUrl: env.KODIK_API_URL ?? 'https://kodik-api.com',
     token: env.KODIK_TOKEN ?? '',
@@ -79,12 +93,12 @@ export function createContext(env: IngestEnv, search: SearchEngine) {
     tmdb: createTmdbEnricher({ apiKey: tmdbKey }),
     tmdbIds: createTmdbIds({ apiKey: tmdbKey }),
     tmdbBackdrops: createTmdbBackdrops({ apiKey: tmdbKey }),
+    tmdbPosters: createTmdbPosters({ apiKey: tmdbKey }),
+    kpPosters: createKpPosters(),
     movies: createTmdbMovies({ apiKey: tmdbKey, now: Date.now }),
     stills: routeStills(kodik, createTmdbStills({ apiKey: tmdbKey }), kodik),
-    alloha: createAllohaEnricher({
-      baseUrl: env.ALLOHA_API_URL ?? 'https://api.apbugall.org/',
-      token: env.ALLOHA_TOKEN ?? '',
-    }),
+    alloha: createAllohaEnricher(allohaCatalog),
+    allohaCatalog: (page: number) => fetchCatalogPage(allohaCatalog, page),
     collaps: createCollapsEnricher({
       searchUrl: env.COLLAPSE_SEARCH_URL ?? 'https://api.bhcesh.me',
       embedUrl: env.COLLAPSE_EMBED_URL ?? 'https://api.luxembd.ws',

@@ -1,13 +1,16 @@
 import { discoverThemes } from '../../adapters/tmdb/theme-source';
 import { THEMES } from '../../adapters/tmdb/themes';
 import { runAttach } from '../../core/attach';
+import { runCatalog } from '../../core/catalog';
 import { runCollections } from '../../core/collections';
 import { FEEDS, type Feed } from '../../core/domain';
 import { runHarvest } from '../../core/harvest';
 import { runPipeline } from '../../core/pipeline';
 import type { SearchEngine } from '../../core/ports';
+import { runPosters } from '../../core/posters';
 import { rankFeeds } from '../../core/rank';
 import { fail, ok, type Result } from '../../core/result';
+import { runSeed } from '../../core/seed';
 import { runStills } from '../../core/stills';
 import { createContext, type IngestContext, type IngestEnv } from './context';
 
@@ -19,6 +22,11 @@ export const STAGES = [
   'collections',
   'vibix',
   'stills',
+  'catalog',
+  'seed',
+  'posters',
+  'prune',
+  'reindex',
 ] as const;
 
 export type Stage = (typeof STAGES)[number];
@@ -99,14 +107,79 @@ export async function runStage(
         enriched: result.value,
       });
     }
+    case 'catalog': {
+      const result = await runCatalog({
+        store: ctx.store,
+        logger: ctx.logger,
+        clock: Date.now,
+        provider: 'Alloha',
+        pages: Number(env.CATALOG_PAGES ?? '4000'),
+        concurrency: 2,
+        full: env.CATALOG_FULL === '1',
+        fetch: (page) => ctx.allohaCatalog(page),
+      });
+      if (!result.ok) return fail(result.error);
+      return ok({
+        ...empty(stage),
+        candidates: result.value.fetched,
+        enriched: result.value.stored,
+      });
+    }
+    case 'seed': {
+      const result = await runSeed({
+        store: ctx.store,
+        logger: ctx.logger,
+        clock: Date.now,
+        provider: 'Alloha',
+        limit: Number(env.SEED_LIMIT ?? '200000'),
+        batch: Number(env.SEED_BATCH ?? '500'),
+      });
+      if (!result.ok) return fail(result.error);
+      return ok({
+        ...empty(stage),
+        candidates: result.value.examined,
+        enriched: result.value.created,
+        visible: result.value.visible,
+      });
+    }
+    case 'posters': {
+      const result = await runPosters({
+        store: ctx.store,
+        kp: ctx.kpPosters,
+        tmdb: ctx.tmdbPosters,
+        logger: ctx.logger,
+        limit: Number(env.POSTER_LIMIT ?? '12000'),
+        batch: Number(env.POSTER_BATCH ?? '500'),
+        concurrency: Number(env.POSTER_CONCURRENCY ?? '8'),
+      });
+      if (!result.ok) return fail(result.error);
+      const filled = await ctx.store.markFilled();
+      if (!filled.ok) return fail(filled.error);
+      return ok({
+        ...empty(stage),
+        candidates: result.value.examined,
+        enriched: result.value.updated,
+        visible: filled.value,
+      });
+    }
+    case 'prune': {
+      const result = await ctx.store.pruneDead(Date.now() - 180 * 24 * 60 * 60 * 1_000);
+      if (!result.ok) return fail(result.error);
+      return ok({ ...empty(stage), candidates: result.value });
+    }
+    case 'reindex': {
+      const result = await reindex(ctx);
+      if (!result.ok) return fail(result.error);
+      return ok({ ...empty(stage), candidates: result.value });
+    }
     case 'movies':
       return pipelineStage(ctx, stage, {
         sources: [ctx.movies],
         enrichers: [ctx.tmdbIds, ctx.tmdbBackdrops, ctx.alloha, ctx.collaps, ctx.vibix],
         config: {
-          pages: 3,
+          pages: 30,
           pageSize: 20,
-          enrichLimit: 120,
+          enrichLimit: 3000,
           concurrency: 4,
           keyPrefixes: ['tmdb_'],
         },
@@ -142,7 +215,10 @@ async function pipelineStage(
     ...options,
   });
   if (!result.ok) return fail(result.error);
-  await reindex(ctx);
+  const indexed = await reindex(ctx);
+  if (!indexed.ok) {
+    ctx.logger({ stage: 'index', source: 'orama', level: 'warn', message: indexed.error });
+  }
   return ok({ ...empty(stage), ...result.value });
 }
 
@@ -176,6 +252,9 @@ async function feedsStage(ctx: IngestContext, stage: Stage): Promise<Result<Stag
     if (!replaced.ok) return fail(replaced.error);
   }
 
+  const facets = await ctx.store.refreshFacets(now);
+  if (!facets.ok) return fail(facets.error);
+
   const state = await ctx.store.writeState('feeds:last', new Date(now).toISOString(), now);
   if (!state.ok) {
     ctx.logger({ stage, source: 'store', level: 'warn', message: state.error });
@@ -191,14 +270,10 @@ async function feedsStage(ctx: IngestContext, stage: Stage): Promise<Result<Stag
   });
 }
 
-async function reindex(ctx: IngestContext): Promise<void> {
+async function reindex(ctx: IngestContext): Promise<Result<number>> {
   const documents = await ctx.store.readSearchDocuments();
-  if (!documents.ok) {
-    ctx.logger({ stage: 'index', source: 'store', level: 'warn', message: documents.error });
-    return;
-  }
+  if (!documents.ok) return fail(documents.error);
   const indexed = await ctx.search.save(documents.value, Date.now());
-  if (!indexed.ok) {
-    ctx.logger({ stage: 'index', source: 'orama', level: 'warn', message: indexed.error });
-  }
+  if (!indexed.ok) return fail(indexed.error);
+  return ok(documents.value.length);
 }
