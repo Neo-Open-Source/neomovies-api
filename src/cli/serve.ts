@@ -2,7 +2,6 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { Readable } from 'node:stream';
 import { createApp } from '../adapters/http/app';
 import { localSql } from '../adapters/libsql/client';
-import { createLocalSearch } from '../adapters/libsql/local-search';
 import { createStore } from '../adapters/libsql/store';
 import { createYaniCollections } from '../adapters/yani/collections';
 import { loadEnvFile, optional } from './env';
@@ -15,7 +14,6 @@ const host = optional('API_HOST') ?? '127.0.0.1';
 const store = createStore(localSql(dbPath));
 const app = createApp({
   store,
-  searcher: createLocalSearch(store),
   collections: createYaniCollections({
     baseUrl: optional('YANI_API_URL') ?? 'https://api.yani.tv',
     appToken: optional('YANI_APP_TOKEN') ?? '',
@@ -31,11 +29,12 @@ async function toRequest(req: IncomingMessage): Promise<Request> {
     headers.set(name, Array.isArray(value) ? value.join(', ') : value);
   }
   const method = req.method ?? 'GET';
-  const body = method === 'GET' || method === 'HEAD' ? undefined : (Readable.toWeb(req) as ReadableStream);
+  const body =
+    method === 'GET' || method === 'HEAD' ? undefined : (Readable.toWeb(req) as ReadableStream);
   return new Request(url, {
     method,
     headers,
-    ...(body === undefined ? {} : { body, duplex: 'half' } as RequestInit),
+    ...(body === undefined ? {} : ({ body, duplex: 'half' } as RequestInit)),
   });
 }
 

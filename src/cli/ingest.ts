@@ -1,31 +1,6 @@
-import { createOramaEngine } from '../adapters/orama/engine';
-import { s3Snapshot } from '../adapters/orama/s3';
-import type { SearchEngine } from '../core/ports';
 import type { IngestEnv } from '../workers/ingest/context';
 import { runStage, STAGES, type Stage } from '../workers/ingest/stages';
 import { env, loadEnvFile, optional } from './env';
-
-function searchEngine(): SearchEngine {
-  const endpoint = optional('R2_ENDPOINT');
-  const bucket = optional('R2_BUCKET');
-  const accessKeyId = optional('R2_ACCESS_KEY_ID');
-  const secretAccessKey = optional('R2_SECRET_ACCESS_KEY');
-  if (
-    endpoint === undefined ||
-    bucket === undefined ||
-    accessKeyId === undefined ||
-    secretAccessKey === undefined
-  ) {
-    console.error('R2_* is not set, the search snapshot will not be written');
-    return createOramaEngine({
-      get: async () => null,
-      put: async () => {
-        throw new Error('R2 credentials are not set, search snapshot was not written');
-      },
-    });
-  }
-  return createOramaEngine(s3Snapshot({ endpoint, bucket, accessKeyId, secretAccessKey }));
-}
 
 function stagesFrom(argv: readonly string[]): readonly Stage[] {
   const names = argv.flatMap((value) => value.split(',')).filter((value) => value !== '');
@@ -69,11 +44,10 @@ async function main(): Promise<void> {
     VIBIX_API_TOKEN: optional('VIBIX_API_TOKEN'),
   };
 
-  const search = searchEngine();
   let failed = false;
   for (const stage of stages) {
     const started = performance.now();
-    const result = await runStage(envs, stage, search);
+    const result = await runStage(envs, stage);
     const ms = Math.round(performance.now() - started);
     if (result.ok) {
       console.log(JSON.stringify({ stage, ms, report: result.value }));

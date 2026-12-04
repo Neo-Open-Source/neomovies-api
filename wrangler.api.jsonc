@@ -4,6 +4,5 @@
   "main": "src/workers/api.ts",
   "compatibility_date": "2026-11-27",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
-  "r2_buckets": [{ "binding": "SEARCH_BUCKET", "bucket_name": "neowatch-search" }]
+  "observability": { "enabled": true }
 }

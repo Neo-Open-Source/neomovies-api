@@ -49,17 +49,17 @@ function candidate(media: Media): Candidate {
 
 export async function runAttach(deps: AttachDeps): Promise<Result<AttachReport>> {
   const report: AttachReport = { media: 0, attached: 0, players: 0, failures: [] };
-  const documents = await deps.store.readSearchDocuments();
+  const documents = await deps.store.readVisibleIds(deps.config.limit);
   if (!documents.ok) return fail(documents.error);
 
   const limit = pLimit(deps.config.concurrency);
-  const pending = documents.value.slice(0, deps.config.limit);
+  const pending = documents.value;
   await Promise.all(
-    pending.map((document) =>
+    pending.map((id) =>
       limit(async () => {
-        const found = await deps.store.readMedia(document.id);
+        const found = await deps.store.readMedia(id);
         if (!found.ok || found.value === null) {
-          report.failures.push(`${document.id}: ${found.ok ? 'no media' : found.error}`);
+          report.failures.push(`${id}: ${found.ok ? 'no media' : found.error}`);
           return;
         }
         const media = found.value;

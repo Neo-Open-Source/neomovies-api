@@ -1,44 +1,11 @@
-import type { SearchDocument } from '../../core/domain';
-import { attempt, type Result } from '../../core/result';
-import type { SimilarCandidate, SimilarQuery } from '../../core/similar';
-import type { Sql } from './client';
-import { genreList } from './codec';
-import { collect, num, status, text } from './rows';
+import { attempt, type Result } from '../../../core/result';
+import type { SimilarCandidate, SimilarQuery } from '../../../core/similar';
+import type { Sql } from '../client';
+import { genreList } from '../codec';
+import { collect, num, status, text } from '../rows';
 
-export function readSearchDocuments(sql: Sql): Promise<Result<SearchDocument[]>> {
-  return attempt(async () => {
-    const result = await sql.execute(
-      `SELECT public_id, kind, library, format, title, original_title, aliases, year, poster, poster_original, rating, votes, genres, tags, countries, age_rating, status
-       FROM media WHERE visible = 1`,
-    );
-    return collect(result.rows, (row): SearchDocument | null => {
-      const id = num(row.public_id);
-      const title = text(row.title);
-      const kind = text(row.kind);
-      const library = text(row.library);
-      if (id === null || title === null || kind === null || library === null) return null;
-      return {
-        id,
-        kind: kind as SearchDocument['kind'],
-        library: library as SearchDocument['library'],
-        format: text(row.format) as SearchDocument['format'],
-        title,
-        originalTitle: text(row.original_title),
-        aliases: genreList(text(row.aliases)),
-        year: num(row.year),
-        poster: text(row.poster),
-        posterOriginal: text(row.poster_original),
-        rating: num(row.rating),
-        votes: num(row.votes),
-        genres: genreList(text(row.genres)),
-        tags: genreList(text(row.tags)),
-        countries: genreList(text(row.countries)),
-        ageRating: text(row.age_rating),
-        status: text(row.status),
-      };
-    });
-  });
-}
+const MIN_POOL = 60;
+const YEAR_WINDOW = 8;
 
 export function readSimilarCandidates(
   sql: Sql,
@@ -56,9 +23,6 @@ export function readSimilarCandidates(
   });
 }
 
-const MIN_POOL = 60;
-const YEAR_WINDOW = 8;
-
 async function readPool(
   sql: Sql,
   query: SimilarQuery,
@@ -66,9 +30,10 @@ async function readPool(
   yearWindow: number | null,
 ): Promise<SimilarCandidate[]> {
   const currentYear = new Date().getFullYear();
-  const upper = yearWindow !== null && query.year !== null
-    ? Math.min(currentYear, query.year + yearWindow)
-    : currentYear;
+  const upper =
+    yearWindow !== null && query.year !== null
+      ? Math.min(currentYear, query.year + yearWindow)
+      : currentYear;
   const args: (string | number)[] = [];
   const clauses = [
     'visible = 1',
@@ -94,7 +59,7 @@ async function readPool(
     args.push(query.year - yearWindow);
   }
 
-  const orderYear = query.year ?? new Date().getFullYear();
+  const orderYear = query.year ?? currentYear;
   args.push(orderYear, query.limit);
   const result = await sql.execute({
     sql: `SELECT public_id, kind, format, title, year, poster, poster_original, rating, votes, status, genres
@@ -106,7 +71,6 @@ async function readPool(
     const id = num(row.public_id);
     const title = text(row.title);
     const kind = text(row.kind);
-    const mediaStatus = status(text(row.status));
     if (id === null || title === null || kind === null) return null;
     return {
       id,
@@ -118,7 +82,7 @@ async function readPool(
       posterOriginal: text(row.poster_original),
       rating: num(row.rating),
       votes: num(row.votes),
-      status: mediaStatus,
+      status: status(text(row.status)),
       genres: genreList(text(row.genres)),
     };
   });

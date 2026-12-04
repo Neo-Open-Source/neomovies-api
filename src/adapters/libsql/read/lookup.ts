@@ -3,6 +3,16 @@ import { attempt, ok, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import { collect, FEED_COLUMNS, feedCardFromRow, mediaKind, num, text } from '../rows';
 
+export function readVisibleIds(sql: Sql, limit: number): Promise<Result<number[]>> {
+  return attempt(async () => {
+    const result = await sql.execute({
+      sql: 'SELECT public_id FROM media WHERE visible = 1 ORDER BY id LIMIT ?',
+      args: [limit],
+    });
+    return collect(result.rows, (row) => num(row.public_id));
+  });
+}
+
 export function readUpdates(
   sql: Sql,
   limit: number,
@@ -92,7 +102,9 @@ export function findMediaByExternalBatch(
               WHERE me.provider=@provider AND me.external_id IN (${names}) AND m.poster IS NOT NULL AND m.library<>'neodrama'`,
         args: { provider, ...args },
       });
-      items.push(...collect(result.rows, feedCardFromRow).flatMap((item) => (item === null ? [] : [item])));
+      items.push(
+        ...collect(result.rows, feedCardFromRow).flatMap((item) => (item === null ? [] : [item])),
+      );
     }
     const byTitle = new Map<string, ReturnType<typeof feedCardFromRow>>();
     if (titles.length > 0) {

@@ -5,8 +5,7 @@
 Read-only catalog API for two sites plus an ingest job that fills it. One domain core,
 adapters for every side effect, one Cloudflare Worker serving HTTP, and a node CLI that
 runs the stages from GitHub Actions on a schedule. Both talk to the same libSQL/Turso
-database. The API never writes; ingest only writes and rebuilds the search snapshot in
-R2.
+database. The API never writes; ingest only writes.
 
 `src/core/` is the domain and has no I/O. `src/adapters/` owns every effect.
 `src/workers/` is the HTTP entry point, `src/cli/` the scheduled one. `tests/` runs
@@ -15,7 +14,7 @@ against a temporary SQLite file.
 | Path                                    | Purpose                                                              |
 | --------------------------------------- | -------------------------------------------------------------------- |
 | `core/domain.ts`                        | types, `FEEDS`, `SITES`, `LIBRARIES`, `libraryFor`, `siteForLibrary` |
-| `core/pipeline.ts`                      | collect, enrich pending keys, write, rank, reindex                   |
+| `core/pipeline.ts`                      | collect, enrich pending keys, write, rank                            |
 | `core/catalog.ts`                       | crawl the player catalog into `provider_item`, incremental by date   |
 | `core/seed.ts`                          | match catalog rows by tmdb/imdb/kp into media, attach players        |
 | `core/posters.ts`                       | backfill missing posters from Kinopoisk then TMDB, re-enable filled titles |
@@ -27,7 +26,6 @@ against a temporary SQLite file.
 | `core/filters.ts`                       | feed filters used after the read                                     |
 | `adapters/http/`                        | app, zod schemas, routes, response envelope, image proxy             |
 | `adapters/libsql/`                      | schema, migrate, `read/*`, `write/*`, facades                        |
-| `adapters/orama/`                       | search engine, R2 snapshot, S3 client for the node runtime           |
 | `workers/ingest/`                       | stage table and context wiring shared by both entry points           |
 | `cli/ingest.ts`                         | node entry: `npm run ingest -- <stage>[,<stage>]`                    |
 | `adapters/yani/`                        | anime catalog                                                        |
@@ -131,7 +129,7 @@ the job environment in Actions.
 | `catalog`     | both runs | crawl the Alloha `list=1&page=N` catalog, stop on the date cursor      |
 | `seed`        | both runs | match catalog rows into media and attach players, retry missed rows    |
 | `posters`     | nightly   | fill missing posters from Kinopoisk then TMDB, re-enable filled titles  |
-| `pipeline`    | night     | collect, dedupe, enrich pending keys, write, rank, reindex             |
+| `pipeline`    | night     | collect, dedupe, enrich pending keys, write, rank                      |
 | `feeds`       | both runs | re-materialize the three feeds from existing rows                      |
 | `anime`       | nightly   | harvest the full YummyTV catalog (340 pages of 50)                     |
 | `movies`      | nightly   | collect TMDB weekly and all-time pages, enrich ids and artwork         |
@@ -139,7 +137,6 @@ the job environment in Actions.
 | `vibix`       | manual    | attach Vibix players without touching other fields                     |
 | `stills`      | manual    | anime and dorama from Kodik, everything else from TMDB, Kodik fallback |
 | `prune`       | nightly   | delete titles that stayed dead for 180 days                            |
-| `reindex`     | manual    | rebuild the search index from current rows                             |
 
 `.github/workflows/ingest.yml` runs the nightly full pass (03:00 MSK) and a lighter
 `catalog,seed,pipeline,feeds` refresh (15:00 MSK); `workflow_dispatch` takes a
@@ -162,8 +159,7 @@ from `provider_item` and only falls back to a remote enricher for a title the ca
 does not know yet.
 
 Every stage answers `{ stage, candidates, enriched, visible, feeds }`. A failing source
-is logged and skipped, never aborts the others. Reindex is best-effort: a failed
-snapshot write is logged and the catalog keeps serving.
+is logged and skipped, never aborts the others.
 
 Each scheduled run ends with `npm run dump`, writing a gzipped SQL dump to the private
 R2 key `backups/catalog-<date>.sql.gz`. The dump covers only the tables in
@@ -202,11 +198,13 @@ with `stale-while-revalidate=600` unless `CACHE_ENABLED=false`.
 
 ## Search
 
-Orama runs inside the API worker with `@orama/stemmers/russian`, stemming the index and
-the query. The snapshot is `catalog.json` in the `neowatch-search` R2 bucket, rewritten
-after every pipeline pass and loaded once per isolate: through the R2 binding in the
-worker, through the S3 API (`adapters/orama/s3.ts`, `R2_*` keys) in the node CLI. A new
-searchable field needs the Orama schema, the document mapping and `tests/orama.test.ts`.
+Search is a SQL query in `adapters/libsql/read/search.ts`, no index artifact and no extra
+state. libSQL has no case folding for Cyrillic, so each query token is expanded into a
+`GLOB` pattern where every letter becomes a `[сС]` class, and the token must match one of
+`title`, `original_title`, `aliases` or `genres`. Filters are plain SQL. Ranking is
+`CASE` over exact title, title prefix and word start, then rating, year and id. Total
+comes from `COUNT(*) OVER ()`. That is one full scan per token (~90 ms per column on the
+catalog locally); a new searchable field means adding it to the `OR` list.
 
 ## Checks
 
@@ -236,11 +234,9 @@ npm run lint
 - Keep the ingest workflow on `schedule` and `workflow_dispatch` only. A
   `pull_request` trigger would hand repository secrets to code from a fork.
 - The node runtime cannot use Cloudflare globals: no `R2Bucket`, no `caches`, no
-  `ctx.waitUntil` outside `workers/`. `createContext` takes the search engine as an
-  argument for exactly this reason.
-- The R2 binding is not usable outside a worker. The CLI writes the snapshot with S3
-  keys (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`); they are an R2 API token, not a
-  Cloudflare API token, and only the dashboard can mint them.
+  `ctx.waitUntil` outside `workers/`. Reading and writing the catalog database goes
+  through `adapters/libsql/client.ts` for exactly this reason.
+- R2 holds only the nightly SQL dump (`npm run dump`). The search has no snapshot there.
 - `wrangler dev` needs `.dev.vars` as plain `KEY=value`; quoted tokens break it. The
   node CLI reads `.env` in the same format and silently ignores a missing file.
 - The API caches its app per isolate (`app ??=`): a local schema change needs a restart.

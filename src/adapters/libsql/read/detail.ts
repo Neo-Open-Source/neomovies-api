@@ -4,16 +4,13 @@ import type { Media } from '../../../core/domain';
 import { ok, type Result } from '../../../core/result';
 import { rankSimilar, similarQuery } from '../../../core/similar';
 import type { Sql } from '../client';
-import { readSimilarCandidates } from '../search';
 import { findMediaByExternalBatch } from './lookup';
 import { readMedia } from './media';
+import { readSimilarCandidates } from './similar';
 
 const CARD_LIMIT = 12;
 
-export async function readDetail(
-  sql: Sql,
-  id: number,
-): Promise<Result<DetailPayload | null>> {
+export async function readDetail(sql: Sql, id: number): Promise<Result<DetailPayload | null>> {
   const mediaResult = await readMedia(sql, id, { players: false });
   if (!mediaResult.ok) return mediaResult;
   const media = mediaResult.value;

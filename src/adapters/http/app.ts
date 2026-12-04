@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { cache } from 'hono/cache';
-import type { SearchEngine, Store } from '../../core/ports';
+import type { Store } from '../../core/ports';
 import type { createYaniCollections } from '../yani/collections';
 import { imageResponse } from './image';
 import { ok } from './respond';
@@ -13,7 +13,6 @@ import { searchRoutes } from './routes/search';
 export type ApiEnv = {
   TURSO_DATABASE_URL: string;
   TURSO_AUTH_TOKEN: string;
-  SEARCH_BUCKET: R2Bucket;
   YANI_API_URL?: string;
   YANI_APP_TOKEN?: string;
   CACHE_ENABLED?: string;
@@ -21,7 +20,6 @@ export type ApiEnv = {
 
 export type AppOptions = {
   store: Store;
-  searcher?: SearchEngine;
   enableCache?: boolean;
   collections?: ReturnType<typeof createYaniCollections>;
 };
@@ -57,7 +55,7 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/v1/health', (c) => ok(c, { status: 'ok', time: new Date().toISOString() }));
 
   feedRoutes(app, options.store);
-  searchRoutes(app, options.searcher);
+  searchRoutes(app, options.store);
   mediaRoutes(app, options.store);
   collectionRoutes(app, options.store, options.collections);
   scheduleRoutes(app, options.store);

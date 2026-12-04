@@ -369,26 +369,6 @@ export type FeedInput = {
   signals: Signal[];
 };
 
-export type SearchDocument = {
-  id: number;
-  kind: MediaKind;
-  library: Library;
-  format: MediaFormat | null;
-  title: string;
-  originalTitle: string | null;
-  aliases: string[];
-  year: number | null;
-  poster: string | null;
-  posterOriginal?: string | null;
-  rating: number | null;
-  votes: number | null;
-  genres: string[];
-  tags?: string[];
-  countries?: string[];
-  ageRating?: string | null;
-  status?: string | null;
-};
-
 export type SearchQuery = {
   q: string;
   page: number;

@@ -1,10 +1,9 @@
-import { createOramaEngine } from '../adapters/orama/engine';
 import type { IngestEnv } from './ingest/context';
 import { runStage, STAGES, type Stage } from './ingest/stages';
 
 export type { IngestEnv } from './ingest/context';
 
-export type IngestWorkerEnv = IngestEnv & { SEARCH_BUCKET: R2Bucket };
+export type IngestWorkerEnv = IngestEnv;
 
 const CRON_STAGES: Record<string, Stage> = {
   '*/15 * * * *': 'pipeline',
@@ -17,8 +16,6 @@ const CRON_STAGES: Record<string, Stage> = {
 const isStage = (value: string | null): value is Stage =>
   value !== null && (STAGES as readonly string[]).includes(value);
 
-const search = (env: IngestWorkerEnv) => createOramaEngine(env.SEARCH_BUCKET);
-
 export default {
   async scheduled(
     controller: ScheduledController,
@@ -28,7 +25,7 @@ export default {
     const stage = CRON_STAGES[controller.cron];
     if (stage === undefined) return;
     ctx.waitUntil(
-      runStage(env, stage, search(env)).then((result) => {
+      runStage(env, stage).then((result) => {
         if (result.ok) console.log(JSON.stringify({ stage, report: result.value }));
         else console.error(JSON.stringify({ stage, error: result.error }));
       }),
@@ -50,7 +47,7 @@ export default {
     }
 
     try {
-      const result = await runStage(env, stage, search(env));
+      const result = await runStage(env, stage);
       return Response.json(
         result.ok ? { success: true, data: result.value } : { success: false, error: result.error },
         { status: result.ok ? 200 : 502 },

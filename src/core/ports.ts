@@ -1,3 +1,4 @@
+import type { DetailPayload } from './detail-page';
 import type {
   Candidate,
   CollectionDetailRecord,
@@ -16,13 +17,11 @@ import type {
   PosterTarget,
   ProviderItem,
   ScheduleItem,
-  SearchDocument,
   SearchPage,
   SearchQuery,
   Site,
   UpdateItem,
 } from './domain';
-import type { DetailPayload } from './detail-page';
 import type { BrowseQuery, FeedFilter } from './filters';
 import type { Result } from './result';
 import type { SimilarCandidate, SimilarQuery } from './similar';
@@ -72,7 +71,7 @@ export type Store = {
     mediaIds: readonly number[],
     at: number,
   ): Promise<Result<number>>;
-  readSearchDocuments(): Promise<Result<SearchDocument[]>>;
+  search(query: SearchQuery): Promise<Result<SearchPage>>;
   readSimilarCandidates(query: SimilarQuery): Promise<Result<SimilarCandidate[]>>;
   findMediaByExternal(provider: string, id: string): Promise<Result<FeedCard | null>>;
   findMediaByExternalBatch(
@@ -90,6 +89,7 @@ export type Store = {
   ): Promise<Result<{ items: FeedCard[]; total: number; generatedAt: number }>>;
   readBrowse(query: BrowseQuery): Promise<Result<{ items: FeedCard[]; total: number }>>;
   readMedia(id: number, options?: MediaReadOptions): Promise<Result<Media | null>>;
+  readVisibleIds(limit: number): Promise<Result<number[]>>;
   readDetail(id: number): Promise<Result<DetailPayload | null>>;
   readEpisodeImages(id: number, query: StillsQuery): Promise<Result<EpisodeImage[]>>;
   readPendingKeys(
@@ -127,11 +127,6 @@ export type Store = {
   pruneDead(before: number): Promise<Result<number>>;
   readState(key: string): Promise<Result<string | null>>;
   writeState(key: string, value: string, at: number): Promise<Result<void>>;
-};
-
-export type SearchEngine = {
-  save(documents: readonly SearchDocument[], at: number): Promise<Result<void>>;
-  search(query: SearchQuery): Promise<Result<SearchPage>>;
 };
 
 export type CandidateSource = {

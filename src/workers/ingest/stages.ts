@@ -6,7 +6,6 @@ import { runCollections } from '../../core/collections';
 import { FEEDS, type Feed } from '../../core/domain';
 import { runHarvest } from '../../core/harvest';
 import { runPipeline } from '../../core/pipeline';
-import type { SearchEngine } from '../../core/ports';
 import { runPosters } from '../../core/posters';
 import { rankFeeds } from '../../core/rank';
 import { fail, ok, type Result } from '../../core/result';
@@ -26,7 +25,6 @@ export const STAGES = [
   'seed',
   'posters',
   'prune',
-  'reindex',
 ] as const;
 
 export type Stage = (typeof STAGES)[number];
@@ -50,12 +48,8 @@ const empty = (stage: Stage): StageReport => ({
   feeds: { popular: 0, top250: 0, fresh: 0 },
 });
 
-export async function runStage(
-  env: IngestEnv,
-  stage: Stage,
-  search: SearchEngine,
-): Promise<Result<StageReport>> {
-  const ctx = createContext(env, search);
+export async function runStage(env: IngestEnv, stage: Stage): Promise<Result<StageReport>> {
+  const ctx = createContext(env);
 
   switch (stage) {
     case 'stills': {
@@ -167,11 +161,6 @@ export async function runStage(
       if (!result.ok) return fail(result.error);
       return ok({ ...empty(stage), candidates: result.value });
     }
-    case 'reindex': {
-      const result = await reindex(ctx);
-      if (!result.ok) return fail(result.error);
-      return ok({ ...empty(stage), candidates: result.value });
-    }
     case 'movies':
       return pipelineStage(ctx, stage, {
         sources: [ctx.movies],
@@ -215,10 +204,6 @@ async function pipelineStage(
     ...options,
   });
   if (!result.ok) return fail(result.error);
-  const indexed = await reindex(ctx);
-  if (!indexed.ok) {
-    ctx.logger({ stage: 'index', source: 'orama', level: 'warn', message: indexed.error });
-  }
   return ok({ ...empty(stage), ...result.value });
 }
 
@@ -268,12 +253,4 @@ async function feedsStage(ctx: IngestContext, stage: Stage): Promise<Result<Stag
       fresh: ranked.fresh.length,
     },
   });
-}
-
-async function reindex(ctx: IngestContext): Promise<Result<number>> {
-  const documents = await ctx.store.readSearchDocuments();
-  if (!documents.ok) return fail(documents.error);
-  const indexed = await ctx.search.save(documents.value, Date.now());
-  if (!indexed.ok) return fail(indexed.error);
-  return ok(documents.value.length);
 }

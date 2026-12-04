@@ -8,6 +8,7 @@ export {
   readFeed,
   readFeedInputs,
   readUpdates,
+  readVisibleIds,
 } from './catalog';
 export {
   readEpisodeImages,
@@ -17,13 +18,13 @@ export {
   readState,
   readStillsTargets,
 } from './media';
-export { readDetail } from './read/detail';
-
 export { migrate } from './migrate';
+export { readDetail } from './read/detail';
 export {
   readMediaKeysByExternal,
   readPosterTargets,
   readProviderPlayers,
   readProviderTargets,
 } from './read/provider';
-export { readSearchDocuments, readSimilarCandidates } from './search';
+export { readSearch } from './read/search';
+export { readSimilarCandidates } from './read/similar';

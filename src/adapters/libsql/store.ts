@@ -21,7 +21,7 @@ export function createStore(sql: Sql, now: () => number = Date.now): Store {
     readCollection: (key) => readers.readCollection(sql, key),
     writeCollection: (key, titles, descriptions, mediaIds, at) =>
       writers.writeCollection(sql, key, titles, descriptions, mediaIds, at),
-    readSearchDocuments: () => readers.readSearchDocuments(sql),
+    search: (query) => readers.readSearch(sql, query),
     readSimilarCandidates: (query) => readers.readSimilarCandidates(sql, query),
     readSchedule: (from, to, site) => readers.readSchedule(sql, from, to, site),
     findMediaByExternal: (provider, id) => readers.findMediaByExternal(sql, provider, id),
@@ -49,6 +49,7 @@ export function createStore(sql: Sql, now: () => number = Date.now): Store {
     readPendingKeys: (limit, prefixes, at) =>
       readers.readPendingKeys(sql, limit, prefixes ?? [], at ?? now()),
     readState: (key) => readers.readState(sql, key),
+    readVisibleIds: (limit) => readers.readVisibleIds(sql, limit),
     writeState: (key, value, at) => writers.writeState(sql, key, value, at),
   };
 }

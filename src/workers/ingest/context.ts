@@ -15,7 +15,6 @@ import { createTmdbPosters } from '../../adapters/tmdb/posters';
 import { createTmdbStills } from '../../adapters/tmdb/stills';
 import { createVibixEnricher } from '../../adapters/vibix/client';
 import { createYaniSource } from '../../adapters/yani/client';
-import type { SearchEngine } from '../../core/ports';
 import { routeStills } from '../../core/stills';
 
 export type IngestEnv = {
@@ -57,7 +56,7 @@ const log = (event: {
   console.log(JSON.stringify(event));
 };
 
-export function createContext(env: IngestEnv, search: SearchEngine) {
+export function createContext(env: IngestEnv) {
   const tmdbKey = env.TMDB_API_KEY ?? '';
   const yani = createYaniSource({
     baseUrl: env.YANI_API_URL ?? 'https://api.yani.tv',
@@ -85,7 +84,6 @@ export function createContext(env: IngestEnv, search: SearchEngine) {
 
   return {
     store: createStore(remoteSql(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)),
-    search,
     logger: log,
     yani,
     shikimori,
