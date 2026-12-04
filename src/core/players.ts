@@ -34,6 +34,61 @@ export function canonicalTranslation(raw: string): string {
   }
 }
 
+type Seasoned = {
+  season: number | null;
+  episode: number | null;
+};
+
+export type PlayerCoverage = {
+  seasons: number;
+  episodes: number;
+};
+
+export function playerCoverage(players: readonly Seasoned[]): PlayerCoverage {
+  const seasons = new Set<number>();
+  const pairs = new Set<string>();
+  for (const player of players) {
+    if (player.season === null || player.season <= 0) continue;
+    seasons.add(player.season);
+    if (player.episode !== null && player.episode > 0) {
+      pairs.add(`${player.season}:${player.episode}`);
+    }
+  }
+  return { seasons: seasons.size, episodes: pairs.size };
+}
+
+export function coverageIncomplete(
+  coverage: PlayerCoverage,
+  totalSeasons: number | null,
+  totalEpisodes: number | null,
+): boolean {
+  return (
+    (totalSeasons !== null && totalSeasons > coverage.seasons) ||
+    (totalEpisodes !== null && totalEpisodes > coverage.episodes)
+  );
+}
+
+export function needsProviderSeasons(
+  players: readonly Seasoned[],
+  totalSeasons: number | null,
+  totalEpisodes: number | null,
+): boolean {
+  return coverageIncomplete(playerCoverage(players), totalSeasons, totalEpisodes);
+}
+
+export function revealedPlayerUi(url: string): string {
+  if (url === '') return '';
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.includes('alloha') || parsed.hostname.includes('allarknow')) {
+      parsed.searchParams.delete('hidden');
+    }
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 export function hiddenPlayerUi(url: string): string {
   if (url === '') return '';
   try {

@@ -19,6 +19,20 @@ export const FeedParams = z.object({ feed: z.string() });
 
 export const ListQuery = z.object({ page, limit: limit.default(20), site });
 
+export const BrowseQuery = z.object({
+  sort: z.enum(['popular', 'top250', 'fresh']).default('popular'),
+  page,
+  limit: limit.default(60),
+  site,
+  kind: z.enum(['anime', 'movie', 'tv', 'dorama']).nullish(),
+  yearFrom: z.coerce.number().int().min(1900).max(2100).nullish(),
+  yearTo: z.coerce.number().int().min(1900).max(2100).nullish(),
+  genre: z.string().default(''),
+  format: z.string().default(''),
+  ageRating: z.string().default(''),
+  status: z.string().default(''),
+});
+
 export const IdParams = z.object({ id: z.coerce.number().int().min(1) });
 
 export const UpdatesQuery = z.object({ site, limit: limit.default(18) });

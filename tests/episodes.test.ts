@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Player } from '../src/core/domain';
-import { newestEpisode } from '../src/core/episodes';
+import { lastSeason, lastSeasonEpisode, newestEpisode } from '../src/core/episodes';
 
 const NOW = 1_760_000_000_000;
 const DAY = 86_400_000;
@@ -15,6 +15,38 @@ function player(episode: number, addedAt: number, provider = 'Плеер Kodik')
     addedAt,
   };
 }
+
+function seasonPlayer(season: number, episode: number): Player {
+  return {
+    provider: 'Плеер Alloha',
+    translation: 'Озвучка',
+    url: `https://example.com/s${season}/e${episode}`,
+    season,
+    episode,
+    addedAt: 0,
+  };
+}
+
+describe('lastSeasonEpisode', () => {
+  it('takes the highest episode of the newest season', () => {
+    expect(
+      lastSeasonEpisode([
+        seasonPlayer(1, 25),
+        seasonPlayer(2, 17),
+        seasonPlayer(3, 4),
+      ]),
+    ).toBe(4);
+  });
+
+  it('ignores seasonless players', () => {
+    expect(lastSeasonEpisode([seasonPlayer(1, 9), seasonPlayer(2, 3), player(24, 0)])).toBe(3);
+  });
+
+  it('has no season when every player is seasonless', () => {
+    expect(lastSeason([player(8, 0)])).toBeNull();
+    expect(lastSeasonEpisode([player(8, 0)])).toBeNull();
+  });
+});
 
 describe('newestEpisode', () => {
   it('takes the last episode that first appeared on a player', () => {

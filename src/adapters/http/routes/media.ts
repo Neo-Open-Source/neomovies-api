@@ -26,12 +26,48 @@ export function mediaRoutes(app: Hono, store: Store): void {
     const params = IdParams.safeParse(c.req.param());
     if (!params.success) return fail(c, 'invalid media id', 400);
 
-    const result = await store.readMedia(params.data.id);
+    const seasonParam = Number.parseInt(c.req.query('season') ?? '', 10);
+    const season = Number.isInteger(seasonParam) && seasonParam > 0 ? seasonParam : 'auto';
+    const episodeParam = Number.parseInt(c.req.query('episode') ?? '', 10);
+    const episode = Number.isInteger(episodeParam) && episodeParam > 0 ? episodeParam : undefined;
+    const withPlayers = c.req.query('players') !== '0';
+    const result = await store.readMedia(params.data.id, {
+      season,
+      players: withPlayers,
+      ...(episode === undefined ? {} : { episode }),
+    });
     if (!result.ok) return storeFail(c, result.error);
     if (result.value === null) return fail(c, 'media not found', 404);
 
     const { key: _key, ...media } = result.value;
     return ok(c, media satisfies MediaResponse);
+  });
+
+  app.get('/api/v1/catalog/media/:id/detail', async (c) => {
+    const params = IdParams.safeParse(c.req.param());
+    if (!params.success) return fail(c, 'invalid media id', 400);
+
+    const result = await store.readDetail(params.data.id);
+    if (!result.ok) return storeFail(c, result.error);
+    if (result.value === null) return fail(c, 'media not found', 404);
+
+    return ok(c, result.value);
+  });
+
+  app.get('/api/v1/catalog/media/:id/stills', async (c) => {
+    const params = IdParams.safeParse(c.req.param());
+    if (!params.success) return fail(c, 'invalid media id', 400);
+
+    const seasonParam = Number.parseInt(c.req.query('season') ?? '', 10);
+    const fromParam = Number.parseInt(c.req.query('from') ?? '', 10);
+    const toParam = Number.parseInt(c.req.query('to') ?? '', 10);
+    const ranged = Number.isInteger(fromParam) && Number.isInteger(toParam) && fromParam <= toParam;
+    const result = await store.readEpisodeImages(params.data.id, {
+      season: Number.isInteger(seasonParam) && seasonParam > 0 ? seasonParam : null,
+      ...(ranged ? { from: fromParam, to: toParam } : {}),
+    });
+    if (!result.ok) return storeFail(c, result.error);
+    return ok(c, { items: result.value });
   });
 
   app.get('/api/v1/catalog/external/batch', async (c) => {
@@ -65,7 +101,7 @@ export function mediaRoutes(app: Hono, store: Store): void {
     if (!params.success) return fail(c, 'invalid media id', 400);
 
     const [mediaResult, candidatesResult] = await Promise.all([
-      store.readMedia(params.data.id),
+      store.readMedia(params.data.id, { players: false }),
       store.readSimilarCandidates(),
     ]);
     if (!mediaResult.ok) return storeFail(c, mediaResult.error);

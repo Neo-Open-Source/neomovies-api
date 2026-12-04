@@ -1,5 +1,42 @@
 export type EpisodeRef = { episode: number | null; addedAt: number };
+export type SeasonRef = { season: number | null; episode: number | null };
 export type NewestEpisode = { addedAt: number | null; episode: number | null };
+
+export function lastSeason(players: readonly SeasonRef[]): number | null {
+  let value = 0;
+  for (const player of players) {
+    const season = player.season ?? 0;
+    if (season <= 0) continue;
+    if (player.episode !== null && player.episode <= 0) continue;
+    if (season > value) value = season;
+  }
+  return value > 0 ? value : null;
+}
+
+export function lastSeasonEpisode(players: readonly SeasonRef[]): number | null {
+  const season = lastSeason(players);
+  if (season === null) return null;
+  let value = 0;
+  for (const player of players) {
+    if ((player.season ?? 0) !== season) continue;
+    const episode = player.episode ?? 0;
+    if (episode > value) value = episode;
+  }
+  return value > 0 ? value : null;
+}
+
+export function latestEpisodeRange(players: readonly EpisodeRef[]): {
+  from: number | null;
+  to: number | null;
+} {
+  let latest = 0;
+  for (const player of players) {
+    if (player.addedAt <= 0 || player.episode === null || player.episode <= 0) continue;
+    if (player.addedAt > latest) latest = player.addedAt;
+  }
+  if (latest === 0) return { from: null, to: null };
+  return episodeRange(players.filter((player) => player.addedAt === latest));
+}
 
 export function episodeRange(players: readonly EpisodeRef[]): {
   from: number | null;

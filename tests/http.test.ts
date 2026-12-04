@@ -70,6 +70,143 @@ describe('catalog API', () => {
     }
   });
 
+  it('serves one season of players and summarizes the rest', async () => {
+    const db = testDb();
+    try {
+      await db.store.migrate();
+      await db.store.upsertCandidates([candidate()]);
+      const detail = emptyDetail();
+      detail.players = [1, 2, 3].flatMap((season) =>
+        [1, 2].map((episode) => ({
+          provider: 'Alloha',
+          translation: 'Дубляж',
+          url: `https://example.com/${String(season)}/${String(episode)}`,
+          season,
+          episode,
+          addedAt: NOW - 100,
+        })),
+      );
+      detail.episodeImages = [1, 2].flatMap((season) =>
+        [1, 2].map((episode) => ({
+          season,
+          episode,
+          url: `/image/alloha/still/${String(season)}/${String(episode)}.jpg`,
+          original: `/image/alloha/still/${String(season)}/${String(episode)}.jpg`,
+        })),
+      );
+      await db.store.upsertDetails([{ key: 'yani_1', detail, visible: true }]);
+      const app = createApp({ store: db.store });
+
+      const found = await app.request('/api/v1/catalog/external/yani/1');
+      const foundBody = (await found.json()) as { data: { id: number } };
+
+      const auto = await app.request(`/api/v1/catalog/media/${String(foundBody.data.id)}`);
+      const autoBody = (await auto.json()) as {
+        data: {
+          seasonStats: { season: number; episodes: number; firstEpisode: number }[];
+          episodes: number[];
+          players: { season: number | null }[];
+        };
+      };
+      expect(autoBody.data.seasonStats).toEqual([
+        { season: 1, episodes: 2, firstEpisode: 1 },
+        { season: 2, episodes: 2, firstEpisode: 1 },
+        { season: 3, episodes: 2, firstEpisode: 1 },
+      ]);
+      expect(autoBody.data.episodes).toEqual([1, 2]);
+      expect(autoBody.data.players.map((player) => player.season)).toEqual([1]);
+
+      const second = await app.request(
+        `/api/v1/catalog/media/${String(foundBody.data.id)}?season=2&episode=2`,
+      );
+      const secondBody = (await second.json()) as {
+        data: { episodes: number[]; players: { episode: number | null }[] };
+      };
+      expect(secondBody.data.episodes).toEqual([1, 2]);
+      expect(secondBody.data.players.map((player) => player.episode)).toEqual([2]);
+
+      const stills = await app.request(
+        `/api/v1/catalog/media/${String(foundBody.data.id)}/stills?season=2&from=2&to=2`,
+      );
+      const stillsBody = (await stills.json()) as { data: { items: { season: number | null }[] } };
+      expect(stillsBody.data.items.map((image) => image.season)).toEqual([2]);
+
+      const bare = await app.request(
+        `/api/v1/catalog/media/${String(foundBody.data.id)}?players=0`,
+      );
+      const bareBody = (await bare.json()) as {
+        data: { players: unknown[]; episodes: number[]; seasonStats: unknown[] };
+      };
+      expect(bareBody.data.players).toEqual([]);
+      expect(bareBody.data.episodes).toEqual([]);
+      expect(bareBody.data.seasonStats).toHaveLength(3);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('composes the detail page payload', async () => {
+    const db = testDb();
+    try {
+      await db.store.migrate();
+      await db.store.upsertCandidates([candidate()]);
+      const detail = emptyDetail();
+      detail.aliases = ['Тестовое аниме', 'Test Anime', 'Тестове аніме', 'Другое имя'];
+      detail.players = [1, 2].map((episode) => ({
+        provider: 'Alloha',
+        translation: 'Дубляж',
+        url: `https://example.com/1/${String(episode)}`,
+        season: 1,
+        episode,
+        addedAt: NOW - 100,
+      }));
+      detail.characters = [
+        {
+          id: 1,
+          name: 'Hero',
+          russian: 'Герой',
+          image: 'https://example.com/hero.jpg',
+          role: 'main',
+          seiyuu: 'Актриса',
+          vaImage: null,
+        },
+      ];
+      await db.store.upsertDetails([{ key: 'yani_1', detail, visible: true }]);
+      const app = createApp({ store: db.store });
+
+      const found = await app.request('/api/v1/catalog/external/yani/1');
+      const foundBody = (await found.json()) as { data: { id: number } };
+      const response = await app.request(
+        `/api/v1/catalog/media/${String(foundBody.data.id)}/detail`,
+      );
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        data: {
+          names: { en: string; uk: string; original: string; alternatives: string[] };
+          episodes: number | null;
+          seasons: number | null;
+          characters: { main: { russian: string | null }[]; support: unknown[] };
+          franchise: unknown[];
+          similar: unknown[];
+        };
+      };
+      expect(body.data.names).toEqual({
+        en: 'Test Anime',
+        uk: 'Тестове аніме',
+        original: '',
+        alternatives: ['Другое имя'],
+      });
+      expect(body.data.episodes).toBe(2);
+      expect(body.data.seasons).toBe(1);
+      expect(body.data.characters.main.map((item) => item.russian)).toEqual(['Герой']);
+      expect(body.data.characters.support).toEqual([]);
+      expect(body.data.franchise).toEqual([]);
+      expect(body.data.similar).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('serves search results through the v1 envelope', async () => {
     const db = testDb();
     try {
