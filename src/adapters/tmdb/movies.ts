@@ -74,8 +74,9 @@ function toCandidate(
   if (feed === 'fresh' && date < freshCutoff) return null;
   if (item.poster_path === null || item.adult || item.video) return null;
   if (!isAllowedLanguage(item.original_language)) return null;
-  if (isEasternOrigin(item.origin_country)) return null;
   if (endpoint.kind === 'tv' && hasTvJunk(item.genre_ids)) return null;
+  const kind: MediaKind =
+    endpoint.kind === 'tv' && isEasternOrigin(item.origin_country) ? 'dorama' : endpoint.kind;
 
   const original = endpoint.kind === 'movie' ? item.original_title : item.original_name;
   const local = endpoint.kind === 'movie' ? item.title : item.name;
@@ -86,8 +87,8 @@ function toCandidate(
   return {
     key: canonicalKey(externalIds, title, Number.isFinite(year) ? year : null),
     externalIds,
-    kind: endpoint.kind,
-    format: endpoint.kind === 'movie' ? 'MOVIE' : 'TV',
+    kind,
+    format: kind === 'movie' ? 'MOVIE' : 'TV',
     title,
     originalTitle: original !== '' && original !== title ? original : null,
     year: Number.isFinite(year) ? year : null,
