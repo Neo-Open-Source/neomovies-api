@@ -18,9 +18,12 @@ describe('proxyImage', () => {
     );
   });
 
-  it('maps TMDB backdrops and MyAnimeList portraits', () => {
+  it('maps TMDB backdrops, kinopoisk posters and MyAnimeList portraits', () => {
     expect(proxyImage('https://image.tmdb.org/t/p/w1280/abc.jpg')?.url).toBe(
       '/image/tmdb/backdrop/w1280/abc.jpg',
+    );
+    expect(proxyImage('https://st.kp.yandex.net/images/film_big/435.jpg')?.url).toBe(
+      '/image/kp/poster/435.jpg',
     );
     expect(proxyImage('https://cdn.myanimelist.net/images/characters/4/123.jpg')?.url).toBe(
       '/image/tenrai/character/4/123.jpg',

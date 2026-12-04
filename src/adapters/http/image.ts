@@ -36,6 +36,13 @@ const UPSTREAMS: Record<string, Record<string, Upstream>> = {
       sizes: /^(w342|w500|w780|w1280|original)$/,
     },
   },
+  kp: {
+    poster: {
+      host: 'https://st.kp.yandex.net',
+      prefix: () => '/images/film_big',
+      sizes: /^big$/,
+    },
+  },
   kodik: {
     still: {
       host: 'https://i.kodikres.com',
@@ -61,6 +68,7 @@ const DEFAULTS: Record<string, string> = {
   yani: 'full',
   shikimori: 'original',
   tmdb: 'w1280',
+  kp: 'big',
   tenrai: '4',
 };
 

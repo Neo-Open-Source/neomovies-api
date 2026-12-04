@@ -63,6 +63,11 @@ export function proxyImage(raw: string | null | undefined): ProxyImage | null {
       return { url: path('tmdb', 'backdrop', imageSize, key), original };
   }
 
+  if (url.hostname === 'st.kp.yandex.net') {
+    if (parts.includes('film_big') && key.endsWith('.jpg'))
+      return { url: path('kp', 'poster', null, key), original };
+  }
+
   if (url.hostname === 'i.kodikres.com') {
     const index = parts.indexOf('seria');
     const folder = size(parts[index + 1]);

@@ -21,6 +21,7 @@ function mergeFranchise(base: MediaDetail['franchise'], incoming: MediaDetail['f
 }
 
 export function mergeDetails(base: MediaDetail, incoming: MediaDetail): MediaDetail {
+  const nextEpisode = (incoming.nextEpisodeAt ?? 0) >= (base.nextEpisodeAt ?? 0) ? incoming : base;
   const next: MediaDetail = {
     externalIds: { ...base.externalIds },
     ratings: [...base.ratings],
@@ -30,8 +31,12 @@ export function mergeDetails(base: MediaDetail, incoming: MediaDetail): MediaDet
     franchise: mergeFranchise(base.franchise, incoming.franchise),
     runtime: base.runtime ?? incoming.runtime,
     banner: base.banner ?? incoming.banner,
-    nextEpisodeAt: base.nextEpisodeAt ?? incoming.nextEpisodeAt,
-    nextEpisode: base.nextEpisode ?? incoming.nextEpisode,
+    status: base.status ?? incoming.status,
+    totalSeasons: base.totalSeasons ?? incoming.totalSeasons,
+    totalEpisodes: base.totalEpisodes ?? incoming.totalEpisodes,
+    nextEpisodeAt: nextEpisode.nextEpisodeAt,
+    nextEpisode: nextEpisode.nextEpisode,
+    nextEpisodeFinale: nextEpisode.nextEpisodeFinale,
     airedEpisodes: base.airedEpisodes ?? incoming.airedEpisodes,
     episodeImages: base.episodeImages.length > 0 ? base.episodeImages : incoming.episodeImages,
     countries: base.countries.length > 0 ? base.countries : incoming.countries,
