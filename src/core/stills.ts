@@ -2,6 +2,8 @@ import type { EpisodeImage } from './domain';
 import type { Logger, SeasonEpisodes, StillsTarget, Store } from './ports';
 import { fail, ok, type Result } from './result';
 
+const WRITE_BATCH = 20;
+
 export type StillsQuery = Omit<StillsTarget, 'key' | 'episodes' | 'images'>;
 
 export type StillsSource = {
@@ -89,11 +91,28 @@ export async function runStills(deps: StillsDeps): Promise<Result<StillsReport>>
   let next = 0;
 
   async function worker(): Promise<void> {
+    const batch: { key: string; images: EpisodeImage[] }[] = [];
+
+    async function flush(): Promise<void> {
+      if (batch.length === 0) return;
+      const written = batch.splice(0);
+      const saved = await deps.store.writeEpisodeImages(written);
+      if (!saved.ok) {
+        report.failures.push(`write: ${saved.error}`);
+        return;
+      }
+      report.updated += written.length;
+      report.images += saved.value;
+    }
+
     for (;;) {
       const index = next;
       next += 1;
       const target = pending[index];
-      if (target === undefined) return;
+      if (target === undefined) {
+        await flush();
+        return;
+      }
       report.media += 1;
       const found = await deps.source.stills(target);
       if (!found.ok) {
@@ -104,13 +123,8 @@ export async function runStills(deps: StillsDeps): Promise<Result<StillsReport>>
         .map((image) => keepImage(target, image))
         .filter((image): image is EpisodeImage & { episode: number } => image !== null);
       if (images.length === 0) continue;
-      const saved = await deps.store.writeEpisodeImages([{ key: target.key, images }]);
-      if (!saved.ok) {
-        report.failures.push(`${target.key}: ${saved.error}`);
-        continue;
-      }
-      report.updated += 1;
-      report.images += saved.value;
+      batch.push({ key: target.key, images });
+      if (batch.length >= WRITE_BATCH) await flush();
     }
   }
 

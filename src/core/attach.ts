@@ -1,4 +1,3 @@
-import pLimit from 'p-limit';
 import type { Candidate, Media, Player } from './domain';
 import type { Enricher, Logger, Store } from './ports';
 import { fail, ok, type Result } from './result';
@@ -23,6 +22,10 @@ export type AttachDeps = {
   clock: () => number;
   config: AttachConfig;
 };
+
+const WRITE_BATCH = 20;
+
+type Pending = { key: string; players: Player[] };
 
 function candidate(media: Media): Candidate {
   return {
@@ -52,40 +55,53 @@ export async function runAttach(deps: AttachDeps): Promise<Result<AttachReport>>
   const documents = await deps.store.readVisibleIds(deps.config.limit);
   if (!documents.ok) return fail(documents.error);
 
-  const limit = pLimit(deps.config.concurrency);
-  const pending = documents.value;
-  await Promise.all(
-    pending.map((id) =>
-      limit(async () => {
-        const found = await deps.store.readMedia(id);
-        if (!found.ok || found.value === null) {
-          report.failures.push(`${id}: ${found.ok ? 'no media' : found.error}`);
-          return;
-        }
-        const media = found.value;
-        report.media += 1;
-        if (media.players.some((player) => player.provider === deps.config.provider)) return;
+  const ids = documents.value;
+  let next = 0;
 
-        const detail = await deps.enricher.enrich(candidate(media));
-        if (!detail.ok) {
-          report.failures.push(`${media.key}: ${detail.error}`);
-          return;
-        }
-        const existing = new Set(media.players.map((player) => player.url));
-        const players: Player[] = detail.value.players.filter(
-          (player) => player.url !== '' && !existing.has(player.url),
-        );
-        if (players.length === 0) return;
-        const saved = await deps.store.appendPlayers([{ key: media.key, players }], deps.clock());
-        if (!saved.ok) {
-          report.failures.push(`${media.key}: ${saved.error}`);
-          return;
-        }
-        report.attached += 1;
-        report.players += players.length;
-      }),
-    ),
-  );
+  async function flush(batch: Pending[]): Promise<void> {
+    if (batch.length === 0) return;
+    const saved = await deps.store.appendPlayers(batch, deps.clock());
+    if (!saved.ok) {
+      report.failures.push(`append: ${saved.error}`);
+      return;
+    }
+    report.attached += batch.length;
+    report.players += saved.value;
+  }
+
+  async function worker(): Promise<void> {
+    const batch: Pending[] = [];
+    for (;;) {
+      const index = next;
+      next += 1;
+      const id = ids[index];
+      if (id === undefined) break;
+      report.media += 1;
+      const found = await deps.store.readMedia(id);
+      if (!found.ok || found.value === null) {
+        report.failures.push(`${id}: ${found.ok ? 'no media' : found.error}`);
+        continue;
+      }
+      const media = found.value;
+      if (media.players.some((player) => player.provider === deps.config.provider)) continue;
+
+      const detail = await deps.enricher.enrich(candidate(media));
+      if (!detail.ok) {
+        report.failures.push(`${media.key}: ${detail.error}`);
+        continue;
+      }
+      const existing = new Set(media.players.map((player) => player.url));
+      const players = detail.value.players.filter(
+        (player) => player.url !== '' && !existing.has(player.url),
+      );
+      if (players.length === 0) continue;
+      batch.push({ key: media.key, players });
+      if (batch.length >= WRITE_BATCH) await flush(batch.splice(0));
+    }
+    await flush(batch);
+  }
+
+  await Promise.all(Array.from({ length: Math.max(1, deps.config.concurrency) }, worker));
 
   if (report.failures.length > 0) {
     deps.logger({
