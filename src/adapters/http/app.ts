@@ -28,6 +28,7 @@ export type AppOptions = {
 
 const CACHED_PATHS = [
   '/api/v1/catalog/lists/*',
+  '/api/v1/catalog/browse',
   '/api/v1/catalog/search',
   '/api/v1/catalog/collections',
   '/api/v1/catalog/collections/*',

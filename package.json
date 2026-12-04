@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev:api": "wrangler dev -c wrangler.api.jsonc",
+    "dev:local": "tsx src/cli/serve.ts",
     "dev:ingest": "wrangler dev -c wrangler.ingest.jsonc",
     "ingest": "tsx src/cli/ingest.ts",
     "dump": "tsx src/cli/dump.ts",
@@ -14,7 +15,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "biome check .",
-    "format": "biome check --write ."
+    "format": "biome check --write .",
+    "backfill:meta": "tsx src/cli/backfill-meta.ts",
+    "backfill:seasons": "tsx src/cli/backfill-seasons.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

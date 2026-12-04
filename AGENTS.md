@@ -12,28 +12,32 @@ R2.
 `src/workers/` is the HTTP entry point, `src/cli/` the scheduled one. `tests/` runs
 against a temporary SQLite file.
 
-| Path | Purpose |
-| --- | --- |
-| `core/domain.ts` | types, `FEEDS`, `SITES`, `MEDIA_KINDS`, `MEDIA_FORMATS`, `siteForKind` |
-| `core/pipeline.ts` | collect, enrich pending keys, write, rank, reindex |
-| `core/harvest.ts` | full-catalog pass for one source |
-| `core/rank.ts` | materializes `popular`, `top250`, `fresh` |
-| `core/normalize.ts` | dedupe key, visibility, format and image normalization |
-| `core/players.ts` | translation aliases and hidden player UI parameters |
-| `core/stills.ts` | episode image pipeline and source routing |
-| `core/filters.ts` | feed filters used after the read |
-| `adapters/http/` | app, zod schemas, routes, response envelope, image proxy |
-| `adapters/libsql/` | schema, migrate, `read/*`, `write/*`, facades |
-| `adapters/orama/` | search engine, R2 snapshot, S3 client for the node runtime |
-| `workers/ingest/` | stage table and context wiring shared by both entry points |
-| `cli/ingest.ts` | node entry: `npm run ingest -- <stage>[,<stage>]` |
-| `adapters/yani/` | anime catalog |
-| `adapters/tmdb/` | movie and tv feeds, ids, genres, countries, stills, themes |
-| `adapters/shikimori/` | rating lists and character art |
-| `adapters/tenrai/` | fallback character art |
-| `adapters/alloha/`, `adapters/collaps/` | movie and tv players |
-| `adapters/vibix/` | extra players, by kp/imdb and by anime title search |
-| `adapters/kodik/` | episode stills and fallback art |
+| Path                                    | Purpose                                                              |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `core/domain.ts`                        | types, `FEEDS`, `SITES`, `LIBRARIES`, `libraryFor`, `siteForLibrary` |
+| `core/pipeline.ts`                      | collect, enrich pending keys, write, rank, reindex                   |
+| `core/catalog.ts`                       | crawl the player catalog into `provider_item`, incremental by date   |
+| `core/seed.ts`                          | match catalog rows by tmdb/imdb/kp into media, attach players        |
+| `core/posters.ts`                       | backfill missing posters from Kinopoisk then TMDB, re-enable filled titles |
+| `core/harvest.ts`                       | full-catalog pass for one source                                     |
+| `core/rank.ts`                          | materializes `popular`, `top250`, `fresh`                            |
+| `core/normalize.ts`                     | dedupe key, visibility, format and image normalization               |
+| `core/players.ts`                       | translation aliases and hidden player UI parameters                  |
+| `core/stills.ts`                        | episode image pipeline and source routing                            |
+| `core/filters.ts`                       | feed filters used after the read                                     |
+| `adapters/http/`                        | app, zod schemas, routes, response envelope, image proxy             |
+| `adapters/libsql/`                      | schema, migrate, `read/*`, `write/*`, facades                        |
+| `adapters/orama/`                       | search engine, R2 snapshot, S3 client for the node runtime           |
+| `workers/ingest/`                       | stage table and context wiring shared by both entry points           |
+| `cli/ingest.ts`                         | node entry: `npm run ingest -- <stage>[,<stage>]`                    |
+| `adapters/yani/`                        | anime catalog                                                        |
+| `adapters/tmdb/`                        | movie and tv feeds, ids, genres, countries, stills, themes           |
+| `adapters/shikimori/`                   | rating lists and character art                                       |
+| `adapters/tenrai/`                      | fallback character art                                               |
+| `adapters/alloha/`, `adapters/collaps/` | movie and tv players                                                 |
+| `adapters/alloha/catalog.ts`            | `list=1&page=N` player catalog, 30 rows per page                     |
+| `adapters/vibix/`                       | extra players, by kp/imdb and by anime title search                  |
+| `adapters/kodik/`                       | episode stills and fallback art                                      |
 
 ## Rules
 
@@ -63,25 +67,34 @@ Explicit user instructions override these defaults.
 ## Data
 
 - `media` holds one row per title. Responses expose `public_id` as `id`; the internal
-  `key` only dedupes and never leaks.
+  `key` only dedupes and never leaks. `kind` is the media type; `library` is the site
+  that owns the row (`neowatch`, `neoani`, `neodrama`). Eastern tv is `kind = 'dorama'`
+  in `neodrama`, so both current sites hide it until NeoDrama exists.
 - External ids live in `media_external`: `yani`, `shikimori`, `mal`, `kp`, `imdb`,
   `tmdb`. AniList is not used.
 - Ratings in `media_rating`, players in `media_source`, characters in `media_character`,
   franchise in `franchise`/`franchise_entry`, signals in `media_signal`, feeds in
-  `media_feed`, stills in `media_episode_image`.
+  `media_feed`, stills in `media_episode_image`. `provider_item` mirrors the player
+  catalog and records `matched_at`, `attempts` and `retry_at`, so unmatched rows are
+  retried on a backoff instead of being dropped.
 - Dedupe prefers yani → shikimori → kp → imdb → tmdb and falls back to a normalized
   `title_year_slug` key only when no id exists (`canonicalKey`). Enrichment matches by
   ids, except the Vibix anime search, which is title-based because anime often has no
   kp/imdb.
 - Visible means a poster plus one player with a non-empty translation and an `https://`
   URL (`isVisible`); `anons` titles are visible without a player. Characters without an
-  image are dropped.
+  image are dropped. A title that stays invisible increments `misses` and gets a
+  `retry_at` backoff; at six misses it is `dead` and ingest skips it. `prune` deletes
+  rows that stayed dead for 180 days.
 - Adapters cap player lists at 300 and character lists at 100.
 - Formats are `TV|MOVIE|ONA|OVA|SPECIAL|SHORT_TV|SHORT_MOVIE`. Format never hides a
   title; only a missing poster or player does.
-- Feeds are materialized during ingest: `popular` from decayed signals, `top250` from a
-  Bayesian rating (prior 25 000, minimum 1 000 votes), `fresh` by the date a player
-  appeared.
+- Feeds are materialized during ingest: `popular` from decayed anime signals and the
+  TMDB weekly list for movies, `top250` from a Bayesian anime rating (prior 25 000,
+  minimum 1 000 votes) and the TMDB all-time top list, `fresh` by the date a player
+  appeared. Movie order is the TMDB list position; a row without a player never enters
+  a feed. `facet` keeps one precomputed filter payload per site, rewritten at the end of
+  the `feeds` stage, so `/facets` never rescans the catalog.
 - `media_episode_image` is keyed `(media_id, season, episode)`. `season = 0` means "no
   season information", valid as a fallback everywhere and losing to a real season.
 - Episode ranges `addedFrom`/`addedTo` count only `added_at > 0`. Vibix writes
@@ -95,17 +108,17 @@ Explicit user instructions override these defaults.
 
 ## Sources
 
-| Source | Used for |
-| --- | --- |
-| YummyTV (`YANI_API_URL`) | full anime catalog: Russian titles, ratings, players, dates |
-| `shikimori.rip` | rating lists and rankings |
-| `shikimori.one` | character roles with real artwork |
-| Tenrai | fallback character artwork |
-| TMDB | movie and tv feeds, ids, genres, countries, backdrops, season stills, themes |
-| Alloha | movie and tv players and voiceovers |
-| Collapse | extra movie and tv players |
-| Vibix | extra players, kp/imdb match and anime title search |
-| Kodik | episode stills, fallback artwork |
+| Source                   | Used for                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| YummyTV (`YANI_API_URL`) | full anime catalog: Russian titles, ratings, players, dates                  |
+| `shikimori.rip`          | rating lists and rankings                                                    |
+| `shikimori.one`          | character roles with real artwork                                            |
+| Tenrai                   | fallback character artwork                                                   |
+| TMDB                     | movie and tv feeds, ids, genres, countries, backdrops, posters, season stills, themes |
+| Alloha                   | movie and tv players and voiceovers                                          |
+| Collapse                 | extra movie and tv players                                                   |
+| Vibix                    | extra players, kp/imdb match and anime title search                          |
+| Kodik                    | episode stills, fallback artwork                                             |
 
 ## Ingest
 
@@ -113,29 +126,53 @@ Explicit user instructions override these defaults.
 failure, exiting non-zero if any stage failed. Configuration comes from `.env`, or from
 the job environment in Actions.
 
-| Stage | When | Work |
-| --- | --- | --- |
-| `pipeline` | both runs | collect, dedupe, enrich pending keys, write, rank, reindex |
-| `feeds` | both runs | re-materialize the three feeds from existing rows |
-| `anime` | nightly | harvest the full YummyTV catalog (340 pages of 50) |
-| `movies` | nightly | harvest TMDB feeds, enrich through Alloha and Collapse |
-| `collections` | nightly | discover thematic collections with ru/uk/en titles |
-| `vibix` | manual | attach Vibix players without touching other fields |
-| `stills` | manual | anime and dorama from Kodik, everything else from TMDB, Kodik fallback |
+| Stage         | When      | Work                                                                   |
+| ------------- | --------- | ---------------------------------------------------------------------- |
+| `catalog`     | both runs | crawl the Alloha `list=1&page=N` catalog, stop on the date cursor      |
+| `seed`        | both runs | match catalog rows into media and attach players, retry missed rows    |
+| `posters`     | nightly   | fill missing posters from Kinopoisk then TMDB, re-enable filled titles  |
+| `pipeline`    | night     | collect, dedupe, enrich pending keys, write, rank, reindex             |
+| `feeds`       | both runs | re-materialize the three feeds from existing rows                      |
+| `anime`       | nightly   | harvest the full YummyTV catalog (340 pages of 50)                     |
+| `movies`      | nightly   | collect TMDB weekly and all-time pages, enrich ids and artwork         |
+| `collections` | nightly   | discover thematic collections with ru/uk/en titles                     |
+| `vibix`       | manual    | attach Vibix players without touching other fields                     |
+| `stills`      | manual    | anime and dorama from Kodik, everything else from TMDB, Kodik fallback |
+| `prune`       | nightly   | delete titles that stayed dead for 180 days                            |
+| `reindex`     | manual    | rebuild the search index from current rows                             |
 
-`.github/workflows/ingest.yml` runs the nightly full pass (03:00 MSK) and a light
-`pipeline,feeds` refresh (15:00 MSK); `workflow_dispatch` takes a comma-separated
-`stages` input. The ingest worker keeps `POST /?stage=` behind `x-admin-token` as a
-remote trigger, answering 401 without the token, 400 for an unknown stage and 502 with
-`{ success: false, error }` when a stage fails.
+`.github/workflows/ingest.yml` runs the nightly full pass (03:00 MSK) and a lighter
+`catalog,seed,pipeline,feeds` refresh (15:00 MSK); `workflow_dispatch` takes a
+comma-separated `stages` input. The ingest worker keeps `POST /?stage=` behind
+`x-admin-token` as a remote trigger, answering 401 without the token, 400 for an unknown
+stage and 502 with `{ success: false, error }` when a stage fails.
+
+`catalog` fetches newest-first pages of 30 and stops once a whole batch is older than
+the stored `catalog:<provider>:newest` cursor. The first nightly run of each month adds
+`CATALOG_FULL=1` and re-reads the whole catalog, so old titles stay covered; either way
+the upserts are idempotent. `seed` reads only provider rows that are unmatched and
+outside their retry window, so a nightly run re-examines just the tail; it creates a
+media row from the catalog item itself, players included, so no per-title player
+lookup is needed. `posters` picks provider rows without a poster that have a kp or TMDB
+id, checks the Kinopoisk CDN first (`/images/film_big/{kp}.jpg`, placeholders rejected),
+falls back to TMDB, and records `poster_checked_at` even when nothing was found, so a
+run never retries the same miss. `movies` no
+longer looks every title up in the player API: the pipeline reuses `readProviderPlayers`
+from `provider_item` and only falls back to a remote enricher for a title the catalog
+does not know yet.
 
 Every stage answers `{ stage, candidates, enriched, visible, feeds }`. A failing source
 is logged and skipped, never aborts the others. Reindex is best-effort: a failed
 snapshot write is logged and the catalog keeps serving.
 
 Each scheduled run ends with `npm run dump`, writing a gzipped SQL dump to the private
-R2 key `backups/catalog-<date>.sql.gz`. Restore into an empty database with
-`npm run restore -- <file> --local <path.db>` or omit `--local` to write to Turso.
+R2 key `backups/catalog-<date>.sql.gz`. The dump covers only the tables in
+`adapters/libsql/schema.ts`; the Turso database is shared, so foreign tables and FTS
+shadow tables must never be copied. It reads each table in rowid chunks and gzips the
+stream, because one `SELECT *` over `media_source` exceeds the Turso response limit and
+one joined string exceeds V8's string limit. Restore into an empty database with
+`npm run restore -- <file> --local <path.db>` or omit `--local` to write to Turso. A
+plain dump also restores with `sqlite3 <path.db> < dump.sql` in seconds.
 
 ## HTTP
 
@@ -144,6 +181,9 @@ Envelope is always `{ success: true, data }` or `{ success: false, error }`.
 - `GET /api/v1/health`
 - `GET /api/v1/catalog/lists/:feed?page=&limit=&site=` with aliases `views_count -> popular`,
   `top_rating|imdb_rating -> top250`, `created_at -> fresh`
+- `GET /api/v1/catalog/browse?sort=&page=&limit=&site=&kind=&yearFrom=&yearTo=&genre=&format=&ageRating=&status=`
+  is the catalog the sites page through; `sort` is `popular|top250|fresh`, unknown filters are ignored.
+  `top250` needs votes (1000 for anime, 50 for the rest) so unrated titles never top the list
 - `GET /api/v1/catalog/updates?limit=&site=`
 - `GET /api/v1/catalog/facets?site=`
 - `GET /api/v1/catalog/search?q=&page=&limit=&yearFrom=&yearTo=&genre=&kind=&ageRating=&status=&format=&tag=&country=&site=`
@@ -154,11 +194,11 @@ Envelope is always `{ success: true, data }` or `{ success: false, error }`.
 - `GET /api/v1/catalog/schedule?days=&site=`, `days` 1–31, default 14
 - `GET /image/:provider/:type[/:size]/:key`, whitelisted hosts and sizes only
 
-`site` is `all | neoani | neowatch`; `limit` caps at 100. The feed narrows by `kind` in
-SQL (anime and dorama versus movie and tv) and recounts with `COUNT(*)`, then
-`core/filters.ts` drops non-Japanese genres for `neoani` in memory, so a page can be
-shorter than `limit`. Lists, search, collections and schedule cache for 120 s with
-`stale-while-revalidate=600` unless `CACHE_ENABLED=false`.
+`site` is `all | neoani | neowatch`; `limit` caps at 100. `all` means both current
+libraries and never `neodrama`. The feed narrows by `library` in SQL and recounts with
+`COUNT(*)`, then `core/filters.ts` drops non-Japanese genres for `neoani` in memory, so a
+page can be shorter than `limit`. Lists, search, collections and schedule cache for 120 s
+with `stale-while-revalidate=600` unless `CACHE_ENABLED=false`.
 
 ## Search
 

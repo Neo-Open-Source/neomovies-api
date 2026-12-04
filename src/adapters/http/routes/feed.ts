@@ -3,7 +3,14 @@ import type { Feed, FeedCard } from '../../../core/domain';
 import { type FeedFilter, filterFeed } from '../../../core/filters';
 import type { Store } from '../../../core/ports';
 import { fail, ok, storeFail } from '../respond';
-import { FacetsQuery, FEED_ALIASES, FeedParams, ListQuery, UpdatesQuery } from '../schemas';
+import {
+  BrowseQuery as BrowseQuerySchema,
+  FacetsQuery,
+  FEED_ALIASES,
+  FeedParams,
+  ListQuery,
+  UpdatesQuery,
+} from '../schemas';
 
 type FeedResponse = {
   feed: Feed;
@@ -37,6 +44,41 @@ export function feedRoutes(app: Hono, store: Store): void {
       items: filterFeed(source.value.items, site),
     };
     return ok(c, body);
+  });
+
+  app.get('/api/v1/catalog/browse', async (c) => {
+    const query = BrowseQuerySchema.safeParse(c.req.query());
+    if (!query.success) return fail(c, 'invalid browse query', 400);
+
+    const data = query.data;
+    const genres = data.genre
+      .split(',')
+      .map((value) => value.trim())
+      .filter((value) => value !== '');
+    const site: FeedFilter = data.site;
+    const source = await store.readBrowse({
+      sort: data.sort,
+      page: data.page,
+      limit: data.limit,
+      site,
+      kind: data.kind ?? undefined,
+      yearFrom: data.yearFrom ?? undefined,
+      yearTo: data.yearTo ?? undefined,
+      genres: genres.length === 0 ? undefined : genres,
+      format: data.format === '' ? undefined : data.format,
+      ageRating: data.ageRating === '' ? undefined : data.ageRating,
+      status: data.status === '' ? undefined : data.status,
+    });
+    if (!source.ok) return storeFail(c, source.error);
+
+    const items = filterFeed(source.value.items, site);
+    return ok(c, {
+      page: data.page,
+      limit: data.limit,
+      total: source.value.total,
+      hasMore: data.page * data.limit < source.value.total,
+      items,
+    });
   });
 
   app.get('/api/v1/catalog/updates', async (c) => {

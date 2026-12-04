@@ -8,17 +8,19 @@ import { collect, num, status, text } from './rows';
 export function readSearchDocuments(sql: Sql): Promise<Result<SearchDocument[]>> {
   return attempt(async () => {
     const result = await sql.execute(
-      `SELECT public_id, kind, format, title, original_title, aliases, year, poster, poster_original, rating, votes, genres, tags, countries, age_rating, status
+      `SELECT public_id, kind, library, format, title, original_title, aliases, year, poster, poster_original, rating, votes, genres, tags, countries, age_rating, status
        FROM media WHERE visible = 1`,
     );
     return collect(result.rows, (row): SearchDocument | null => {
       const id = num(row.public_id);
       const title = text(row.title);
       const kind = text(row.kind);
-      if (id === null || title === null || kind === null) return null;
+      const library = text(row.library);
+      if (id === null || title === null || kind === null || library === null) return null;
       return {
         id,
         kind: kind as SearchDocument['kind'],
+        library: library as SearchDocument['library'],
         format: text(row.format) as SearchDocument['format'],
         title,
         originalTitle: text(row.original_title),
@@ -42,7 +44,7 @@ export function readSimilarCandidates(sql: Sql): Promise<Result<SimilarCandidate
   return attempt(async () => {
     const result = await sql.execute({
       sql: `SELECT public_id, kind, format, title, year, poster, poster_original, rating, votes, status, genres
-            FROM media WHERE visible = 1`,
+            FROM media WHERE visible = 1 AND library <> 'neodrama'`,
       args: [],
     });
     return collect(result.rows, (row): SimilarCandidate | null => {

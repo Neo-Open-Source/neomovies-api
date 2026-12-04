@@ -20,6 +20,7 @@ function document(id: number, title: string, aliases: string[]): SearchDocument 
   return {
     id,
     kind: 'anime',
+    library: 'neoani',
     format: 'TV',
     title,
     originalTitle: null,
@@ -63,6 +64,26 @@ describe('orama search engine', () => {
     if (!result.ok) return;
     expect(result.value.total).toBe(2);
     expect(result.value.items).toHaveLength(1);
+  });
+
+  it('never returns neodrama titles and keeps the library scope', async () => {
+    const bucket = fakeBucket();
+    const dorama = {
+      ...document(3, 'Сегун', []),
+      kind: 'tv' as const,
+      library: 'neodrama' as const,
+    };
+    await createOramaEngine(bucket).save([...documents, dorama], 1_000);
+    const engine = createOramaEngine(bucket);
+    const all = await engine.search({ q: 'сегун', page: 1, limit: 10 });
+    expect(all.ok).toBe(true);
+    if (!all.ok) return;
+    expect(all.value.total).toBe(0);
+
+    const anime = await engine.search({ q: 'атака', page: 1, limit: 10, site: 'neoani' });
+    expect(anime.ok).toBe(true);
+    if (!anime.ok) return;
+    expect(anime.value.items[0]?.site).toBe('neoani');
   });
 
   it('returns an empty page when the snapshot is missing', async () => {

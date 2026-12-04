@@ -2,8 +2,8 @@ import type { Orama } from '@orama/orama';
 import { create, insertMultiple, search } from '@orama/orama';
 import { language, stemmer } from '@orama/stemmers/russian';
 import { z } from 'zod';
-import type { MediaKind, SearchDocument, SearchPage } from '../../core/domain';
-import { siteForKind } from '../../core/domain';
+import type { Library, MediaKind, SearchDocument, SearchPage } from '../../core/domain';
+import { libraryFor, siteForLibrary } from '../../core/domain';
 import { normalizeTitle } from '../../core/normalize';
 import type { SearchEngine } from '../../core/ports';
 import { errorMessage, fail, ok, type Result } from '../../core/result';
@@ -13,6 +13,7 @@ const SNAPSHOT_KEY = 'catalog.json';
 const SCHEMA = {
   id: 'string',
   kind: 'string',
+  library: 'string',
   format: 'string',
   title: 'string',
   year: 'number',
@@ -31,6 +32,7 @@ const SCHEMA = {
 const IndexedSchema = z.object({
   id: z.string(),
   kind: z.string(),
+  library: z.string().default(''),
   format: z.string().default(''),
   title: z.string(),
   year: z.number(),
@@ -65,6 +67,7 @@ function toIndexed(document: SearchDocument): Indexed {
   return {
     id: String(document.id),
     kind: document.kind,
+    library: document.library,
     format: document.format ?? '',
     title: document.title,
     year: document.year ?? 0,
@@ -94,6 +97,11 @@ function parseGenres(raw: string): string[] {
   } catch {
     return [];
   }
+}
+
+function documentLibrary(document: Indexed): Library {
+  if (document.library !== '') return document.library as Library;
+  return libraryFor(document.kind as MediaKind, parseGenres(document.countries));
 }
 
 function message(error: unknown): string {
@@ -159,11 +167,9 @@ export function createOramaEngine(bucket: SnapshotStore): SearchEngine {
           if (query.yearFrom != null && year < query.yearFrom) return false;
           if (query.yearTo != null && year > query.yearTo) return false;
           if (query.kind != null && hit.document.kind !== query.kind) return false;
-          if (
-            query.site !== undefined &&
-            query.site !== 'all' &&
-            siteForKind(hit.document.kind as MediaKind) !== query.site
-          )
+          const library = documentLibrary(hit.document);
+          if (library === 'neodrama') return false;
+          if (query.site !== undefined && query.site !== 'all' && library !== query.site)
             return false;
           if (
             query.ageRatings !== undefined &&
@@ -208,7 +214,7 @@ export function createOramaEngine(bucket: SnapshotStore): SearchEngine {
             rating: hit.document.rating || null,
             votes: hit.document.votes || null,
             genres: parseGenres(hit.document.genres),
-            site: siteForKind(hit.document.kind as SearchDocument['kind']),
+            site: siteForLibrary(documentLibrary(hit.document)),
             score: hit.score,
           })),
           total: hits.length,

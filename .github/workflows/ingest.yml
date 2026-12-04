@@ -3,9 +3,9 @@ name: ingest
 on:
   schedule:
     # 03:00 MSK — full pass, the catalog changes overnight at the sources
-    - cron: '0 0 * * *'
+    - cron: "0 0 * * *"
     # 15:00 MSK — light refresh of feeds and pending keys
-    - cron: '0 12 * * *'
+    - cron: "0 12 * * *"
   workflow_dispatch:
     inputs:
       stages:
@@ -30,6 +30,9 @@ env:
   SHIKIMORI_ROLES_URL: ${{ secrets.SHIKIMORI_ROLES_URL }}
   ALLOHA_API_URL: ${{ secrets.ALLOHA_API_URL }}
   ALLOHA_TOKEN: ${{ secrets.ALLOHA_TOKEN }}
+  CATALOG_PAGES: 4000
+  CATALOG_FULL: 0
+  POSTER_LIMIT: 6000
   COLLAPSE_SEARCH_URL: ${{ secrets.COLLAPSE_SEARCH_URL }}
   COLLAPSE_EMBED_URL: ${{ secrets.COLLAPSE_EMBED_URL }}
   COLLAPSE_TOKEN: ${{ secrets.COLLAPSE_TOKEN }}
@@ -66,9 +69,12 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ]; then
             echo "STAGES=$INPUT_STAGES" >> "$GITHUB_ENV"
           elif [ "$SCHEDULE" = "0 0 * * *" ]; then
-            echo "STAGES=anime,movies,collections,pipeline,feeds" >> "$GITHUB_ENV"
+            echo "STAGES=catalog,seed,posters,anime,movies,collections,pipeline,feeds,prune" >> "$GITHUB_ENV"
+            if [ "$(date -u +%d)" = "01" ]; then
+              echo "CATALOG_FULL=1" >> "$GITHUB_ENV"
+            fi
           else
-            echo "STAGES=pipeline,feeds" >> "$GITHUB_ENV"
+            echo "STAGES=catalog,seed,pipeline,feeds" >> "$GITHUB_ENV"
           fi
 
       - name: run stages
