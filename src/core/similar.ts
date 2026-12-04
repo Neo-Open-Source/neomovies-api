@@ -19,6 +19,28 @@ export type SimilarCandidate = SimilarTarget & {
 
 const SPECIAL_TITLE = /спешл|special/i;
 
+export type SimilarQuery = {
+  id: number;
+  kind: MediaKind;
+  format: MediaFormat | null;
+  genres: string[];
+  year: number | null;
+  limit: number;
+};
+
+export const SIMILAR_POOL = 600;
+
+export function similarQuery(target: SimilarTarget, limit = SIMILAR_POOL): SimilarQuery {
+  return {
+    id: target.id,
+    kind: target.kind,
+    format: target.format,
+    genres: target.genres,
+    year: target.year,
+    limit,
+  };
+}
+
 export function rankSimilar(
   target: SimilarTarget,
   candidates: readonly SimilarCandidate[],

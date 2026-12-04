@@ -22,7 +22,7 @@ export function createStore(sql: Sql, now: () => number = Date.now): Store {
     writeCollection: (key, titles, descriptions, mediaIds, at) =>
       writers.writeCollection(sql, key, titles, descriptions, mediaIds, at),
     readSearchDocuments: () => readers.readSearchDocuments(sql),
-    readSimilarCandidates: () => readers.readSimilarCandidates(sql),
+    readSimilarCandidates: (query) => readers.readSimilarCandidates(sql, query),
     readSchedule: (from, to, site) => readers.readSchedule(sql, from, to, site),
     findMediaByExternal: (provider, id) => readers.findMediaByExternal(sql, provider, id),
     findMediaByExternalBatch: (provider, ids, titles) =>

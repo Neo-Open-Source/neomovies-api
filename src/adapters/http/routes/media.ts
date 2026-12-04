@@ -1,7 +1,7 @@
 import type { Hono } from 'hono';
 import { type Media, siteForKind } from '../../../core/domain';
 import type { Store } from '../../../core/ports';
-import { rankSimilar } from '../../../core/similar';
+import { rankSimilar, similarQuery } from '../../../core/similar';
 import { fail, ok, storeFail } from '../respond';
 import { BatchQuery, IdParams } from '../schemas';
 
@@ -100,15 +100,14 @@ export function mediaRoutes(app: Hono, store: Store): void {
     const params = IdParams.safeParse(c.req.param());
     if (!params.success) return fail(c, 'invalid media id', 400);
 
-    const [mediaResult, candidatesResult] = await Promise.all([
-      store.readMedia(params.data.id, { players: false }),
-      store.readSimilarCandidates(),
-    ]);
+    const mediaResult = await store.readMedia(params.data.id, { players: false });
     if (!mediaResult.ok) return storeFail(c, mediaResult.error);
-    if (!candidatesResult.ok) return storeFail(c, candidatesResult.error);
 
     const media = mediaResult.value;
     if (media === null) return fail(c, 'media not found', 404);
+
+    const candidatesResult = await store.readSimilarCandidates(similarQuery(media));
+    if (!candidatesResult.ok) return storeFail(c, candidatesResult.error);
 
     const items = rankSimilar(media, candidatesResult.value).map((item) => ({
       id: item.id,

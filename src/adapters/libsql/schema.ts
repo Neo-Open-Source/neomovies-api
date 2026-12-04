@@ -56,6 +56,8 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_media_browse_top ON media(visible, rating DESC, votes DESC, id DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_media_browse_fresh ON media(visible, last_player_at DESC, id DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_media_browse_fresh_library ON media(visible, library, last_player_at DESC, id DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_media_similar ON media(visible, kind, year, poster)`,
+  `CREATE INDEX IF NOT EXISTS idx_media_title_lower ON media(LOWER(title))`,
   `CREATE TABLE IF NOT EXISTS facet (
     site TEXT PRIMARY KEY,
     payload TEXT NOT NULL,

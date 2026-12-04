@@ -25,7 +25,7 @@ import type {
 import type { DetailPayload } from './detail-page';
 import type { BrowseQuery, FeedFilter } from './filters';
 import type { Result } from './result';
-import type { SimilarCandidate } from './similar';
+import type { SimilarCandidate, SimilarQuery } from './similar';
 
 export type MediaReadOptions = {
   season?: number | 'auto';
@@ -73,7 +73,7 @@ export type Store = {
     at: number,
   ): Promise<Result<number>>;
   readSearchDocuments(): Promise<Result<SearchDocument[]>>;
-  readSimilarCandidates(): Promise<Result<SimilarCandidate[]>>;
+  readSimilarCandidates(query: SimilarQuery): Promise<Result<SimilarCandidate[]>>;
   findMediaByExternal(provider: string, id: string): Promise<Result<FeedCard | null>>;
   findMediaByExternalBatch(
     provider: string,

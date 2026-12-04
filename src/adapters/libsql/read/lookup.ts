@@ -80,16 +80,20 @@ export function findMediaByExternalBatch(
 ): Promise<Result<FeedCard[]>> {
   if (ids.length === 0 && titles.length === 0) return Promise.resolve(ok([]));
   return attempt(async () => {
-    const names = ids.map((_, index) => `@id${index}`).join(',');
-    const args: Record<string, number> = {};
-    ids.forEach((id, index) => {
-      args[`id${index}`] = id;
-    });
-    const result = await sql.execute({
-      sql: `SELECT ${FEED_COLUMNS} FROM media m JOIN media_external me ON me.media_id=m.id
-            WHERE me.provider=@provider AND CAST(me.external_id AS INTEGER) IN (${names}) AND m.poster IS NOT NULL AND m.library<>'neodrama'`,
-      args: { provider, ...args },
-    });
+    const items: FeedCard[] = [];
+    if (ids.length > 0) {
+      const names = ids.map((_, index) => `@id${index}`).join(',');
+      const args: Record<string, string> = {};
+      ids.forEach((id, index) => {
+        args[`id${index}`] = String(id);
+      });
+      const result = await sql.execute({
+        sql: `SELECT ${FEED_COLUMNS} FROM media m JOIN media_external me ON me.media_id=m.id
+              WHERE me.provider=@provider AND me.external_id IN (${names}) AND m.poster IS NOT NULL AND m.library<>'neodrama'`,
+        args: { provider, ...args },
+      });
+      items.push(...collect(result.rows, feedCardFromRow).flatMap((item) => (item === null ? [] : [item])));
+    }
     const byTitle = new Map<string, ReturnType<typeof feedCardFromRow>>();
     if (titles.length > 0) {
       const titleNames = titles.map((_, index) => `@title${index}`).join(',');
@@ -106,7 +110,6 @@ export function findMediaByExternalBatch(
         if (item !== null) byTitle.set(item.title.toLowerCase(), item);
       }
     }
-    const items = collect(result.rows, feedCardFromRow);
     const seen = new Set(items.map((item) => item.id));
     for (const item of byTitle.values()) {
       if (item === null || seen.has(item.id)) continue;

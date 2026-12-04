@@ -2,7 +2,7 @@ import type { DetailCard, DetailPayload } from '../../../core/detail-page';
 import { detailFacts, detailNames, originalTitleOf } from '../../../core/detail-page';
 import type { Media } from '../../../core/domain';
 import { ok, type Result } from '../../../core/result';
-import { rankSimilar } from '../../../core/similar';
+import { rankSimilar, similarQuery } from '../../../core/similar';
 import type { Sql } from '../client';
 import { readSimilarCandidates } from '../search';
 import { findMediaByExternalBatch } from './lookup';
@@ -102,7 +102,7 @@ async function readFranchiseCards(sql: Sql, media: Media): Promise<Result<Detail
 }
 
 async function readSimilarCards(sql: Sql, media: Media): Promise<Result<DetailCard[]>> {
-  const candidates = await readSimilarCandidates(sql);
+  const candidates = await readSimilarCandidates(sql, similarQuery(media));
   if (!candidates.ok) return candidates;
   return ok(
     rankSimilar(media, candidates.value, CARD_LIMIT).map((item) => ({
