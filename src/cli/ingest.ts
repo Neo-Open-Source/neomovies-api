@@ -72,13 +72,15 @@ async function main(): Promise<void> {
   const search = searchEngine();
   let failed = false;
   for (const stage of stages) {
+    const started = performance.now();
     const result = await runStage(envs, stage, search);
+    const ms = Math.round(performance.now() - started);
     if (result.ok) {
-      console.log(JSON.stringify({ stage, report: result.value }));
+      console.log(JSON.stringify({ stage, ms, report: result.value }));
       continue;
     }
     failed = true;
-    console.error(JSON.stringify({ stage, error: result.error }));
+    console.error(JSON.stringify({ stage, ms, error: result.error }));
   }
   if (failed) process.exitCode = 1;
 }
