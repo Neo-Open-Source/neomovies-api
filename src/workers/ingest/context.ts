@@ -1,5 +1,6 @@
 import { fetchCatalogPage } from '../../adapters/alloha/catalog';
 import { createAllohaEnricher } from '../../adapters/alloha/client';
+import { createAllohaSeasons } from '../../adapters/alloha/seasons';
 import { createCollapsEnricher } from '../../adapters/collaps/client';
 import { createKodikStills } from '../../adapters/kodik/stills';
 import { createKpPosters } from '../../adapters/kp/posters';
@@ -23,6 +24,7 @@ export type IngestEnv = {
   TMDB_API_KEY?: string | undefined;
   ALLOHA_API_URL?: string | undefined;
   ALLOHA_TOKEN?: string | undefined;
+  ALLOHA_REFERER?: string | undefined;
   CATALOG_PAGES?: string | undefined;
   CATALOG_FULL?: string | undefined;
   SEED_LIMIT?: string | undefined;
@@ -96,6 +98,7 @@ export function createContext(env: IngestEnv) {
     movies: createTmdbMovies({ apiKey: tmdbKey, now: Date.now }),
     stills: routeStills(kodik, createTmdbStills({ apiKey: tmdbKey }), kodik),
     alloha: createAllohaEnricher(allohaCatalog),
+    seasons: createAllohaSeasons({ referer: env.ALLOHA_REFERER ?? 'https://ru.yummyani.me/' }),
     allohaCatalog: (page: number) => fetchCatalogPage(allohaCatalog, page),
     collaps: createCollapsEnricher({
       searchUrl: env.COLLAPSE_SEARCH_URL ?? 'https://api.bhcesh.me',

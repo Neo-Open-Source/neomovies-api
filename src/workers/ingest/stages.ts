@@ -9,6 +9,7 @@ import { runPipeline } from '../../core/pipeline';
 import { runPosters } from '../../core/posters';
 import { rankFeeds } from '../../core/rank';
 import { fail, ok, type Result } from '../../core/result';
+import { runSeasons } from '../../core/seasons';
 import { runSeed } from '../../core/seed';
 import { runStills } from '../../core/stills';
 import { createContext, type IngestContext, type IngestEnv } from './context';
@@ -21,6 +22,7 @@ export const STAGES = [
   'collections',
   'vibix',
   'stills',
+  'seasons',
   'catalog',
   'seed',
   'posters',
@@ -65,6 +67,21 @@ export async function runStage(env: IngestEnv, stage: Stage): Promise<Result<Sta
         candidates: result.value.media,
         enriched: result.value.updated,
         visible: result.value.images,
+      });
+    }
+    case 'seasons': {
+      const result = await runSeasons({
+        store: ctx.store,
+        source: ctx.seasons,
+        logger: ctx.logger,
+        config: { limit: 5000, concurrency: 6 },
+      });
+      if (!result.ok) return fail(result.error);
+      return ok({
+        ...empty(stage),
+        candidates: result.value.titles,
+        enriched: result.value.replaced,
+        visible: result.value.players,
       });
     }
     case 'vibix': {

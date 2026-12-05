@@ -23,6 +23,7 @@ against a temporary SQLite file.
 | `core/normalize.ts`                     | dedupe key, visibility, format and image normalization               |
 | `core/players.ts`                       | translation aliases and hidden player UI parameters                  |
 | `core/stills.ts`                        | episode image pipeline and source routing                            |
+| `core/seasons.ts`                       | refill seasons and episodes from the Alloha player page              |
 | `core/filters.ts`                       | feed filters used after the read                                     |
 | `adapters/http/`                        | app, zod schemas, routes, response envelope, image proxy             |
 | `adapters/libsql/`                      | schema, migrate, `read/*`, `write/*`, facades                        |
@@ -136,6 +137,7 @@ the job environment in Actions.
 | `collections` | nightly   | discover thematic collections with ru/uk/en titles                     |
 | `vibix`       | manual    | attach Vibix players without touching other fields                     |
 | `stills`      | manual    | anime and dorama from Kodik, everything else from TMDB, Kodik fallback |
+| `seasons`     | manual    | refill Alloha seasons and episodes from the player page                |
 | `prune`       | nightly   | delete titles that stayed dead for 180 days                            |
 
 `.github/workflows/ingest.yml` runs the nightly full pass (03:00 MSK) and a lighter

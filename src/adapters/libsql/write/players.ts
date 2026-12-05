@@ -51,6 +51,45 @@ export async function writeEpisodeImages(
   return applied.ok ? ok(written) : fail(applied.error);
 }
 
+export async function replaceSeasonPlayers(
+  sql: Sql,
+  mediaId: number,
+  players: readonly Player[],
+): Promise<Result<number>> {
+  if (players.length === 0) return ok(0);
+  const seasons = [
+    ...new Set(players.flatMap((player) => (player.season === null ? [] : [player.season]))),
+  ];
+  const args: Record<string, Arg> = { mediaId };
+  const placeholders = seasons.map((season, index) => {
+    args[`s${index}`] = season;
+    return `@s${index}`;
+  });
+  const statements: Stmt[] = [
+    {
+      sql: `DELETE FROM media_source WHERE media_id=@mediaId AND provider='Alloha'
+            AND (season IS NULL${placeholders.length === 0 ? '' : ` OR season IN (${placeholders.join(',')})`})`,
+      args,
+    },
+  ];
+  for (const player of players) {
+    statements.push({
+      sql: PLAYER_INSERT,
+      args: {
+        mediaId,
+        provider: player.provider,
+        translation: player.translation,
+        url: player.url,
+        season: player.season,
+        episode: player.episode,
+        addedAt: player.addedAt,
+      },
+    });
+  }
+  const applied = await apply(sql, statements);
+  return applied.ok ? ok(players.length) : fail(applied.error);
+}
+
 export async function appendPlayers(
   sql: Sql,
   items: readonly { key: string; players: readonly Player[] }[],

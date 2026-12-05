@@ -12,6 +12,8 @@ export function createStore(sql: Sql, now: () => number = Date.now): Store {
     upsertDetails: (items) => writers.upsertDetails(sql, items, now()),
     appendPlayers: (items, at, known) => writers.appendPlayers(sql, items, at, known),
     readStillsTargets: (limit) => readers.readStillsTargets(sql, limit),
+    readSeasonTargets: (limit) => readers.readSeasonTargets(sql, limit),
+    replaceSeasonPlayers: (mediaId, players) => writers.replaceSeasonPlayers(sql, mediaId, players),
     writeEpisodeImages: (items) => writers.writeEpisodeImages(sql, items),
     readFeedInputs: () => readers.readFeedInputs(sql),
     readUpdates: (limit, site) => readers.readUpdates(sql, limit, site),

@@ -4,7 +4,7 @@ import { normalizeTitle } from '../../core/normalize';
 import { canonicalTranslation } from '../../core/players';
 import type { Enricher } from '../../core/ports';
 import { ok, type Result } from '../../core/result';
-import { type FetchJsonOptions, fetchJson } from '../http/fetch-json';
+import { type FetchOptions, fetchJson } from '../http/fetch-json';
 import { VibixSearchSchema, VibixSerialSchema, type VibixVideo, VibixVideoSchema } from './schema';
 
 export type VibixConfig = {
@@ -111,7 +111,7 @@ function matches(video: VibixVideo, candidate: Candidate): boolean {
 
 export function createVibixEnricher(config: VibixConfig): Enricher {
   const api = `${config.apiUrl.replace(/\/$/, '')}/api/v1/publisher/videos`;
-  const options: FetchJsonOptions =
+  const options: FetchOptions =
     config.token === ''
       ? { attempts: 1 }
       : { attempts: 1, headers: { Authorization: `Bearer ${config.token}` } };

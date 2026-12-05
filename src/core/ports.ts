@@ -55,6 +55,8 @@ export type Store = {
     known?: ReadonlyMap<string, number>,
   ): Promise<Result<number>>;
   readStillsTargets(limit: number): Promise<Result<StillsTarget[]>>;
+  readSeasonTargets(limit: number): Promise<Result<SeasonTarget[]>>;
+  replaceSeasonPlayers(mediaId: number, players: readonly Player[]): Promise<Result<number>>;
   writeEpisodeImages(
     items: readonly { key: string; images: readonly EpisodeImage[] }[],
   ): Promise<Result<number>>;
@@ -142,6 +144,26 @@ export type Enricher = {
 export type SeasonEpisodes = {
   season: number;
   episodes: number[];
+};
+
+export type SeasonFile = {
+  season: number;
+  episode: number;
+  translation: string;
+  translationId: number;
+};
+
+export type SeasonTarget = {
+  id: number;
+  key: string;
+  url: string;
+  seasons: number;
+  episodes: number;
+  addedAt: number;
+};
+
+export type SeasonsSource = {
+  files(url: string): Promise<Result<SeasonFile[]>>;
 };
 
 export type StillsTarget = {

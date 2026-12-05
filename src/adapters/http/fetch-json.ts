@@ -1,7 +1,7 @@
 import type { ZodType } from 'zod';
 import { errorMessage, fail, ok, type Result } from '../../core/result';
 
-export type FetchJsonOptions = {
+export type FetchOptions = {
   headers?: Record<string, string>;
   timeoutMs?: number;
   attempts?: number;
@@ -25,11 +25,7 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function fetchJson<T>(
-  url: string,
-  schema: ZodType<T>,
-  options: FetchJsonOptions = {},
-): Promise<Result<T>> {
+async function request(url: string, options: FetchOptions): Promise<Result<Response>> {
   const attempts = options.attempts ?? 3;
   const timeoutMs = options.timeoutMs ?? 12_000;
   let last = 'network error';
@@ -61,18 +57,43 @@ export async function fetchJson<T>(
         return fail(last);
       }
       if (!response.ok) return fail(`HTTP ${response.status} at ${redact(url)}`);
-      const body: unknown = await response.json();
-      const parsed = schema.safeParse(body);
-      if (!parsed.success) {
-        return fail(
-          `invalid response from ${redact(url)}: ${parsed.error.issues[0]?.message ?? 'schema'}`,
-        );
-      }
-      return ok(parsed.data);
+      return ok(response);
     } catch (error) {
       last = `${errorMessage(error)} at ${redact(url)}`;
       if (attempt < attempts) await wait(backoff(attempt));
     }
   }
   return fail(last);
+}
+
+export async function fetchJson<T>(
+  url: string,
+  schema: ZodType<T>,
+  options: FetchOptions = {},
+): Promise<Result<T>> {
+  const response = await request(url, options);
+  if (!response.ok) return fail(response.error);
+  let body: unknown;
+  try {
+    body = await response.value.json();
+  } catch (error) {
+    return fail(`invalid response from ${redact(url)}: ${errorMessage(error)}`);
+  }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    return fail(
+      `invalid response from ${redact(url)}: ${parsed.error.issues[0]?.message ?? 'schema'}`,
+    );
+  }
+  return ok(parsed.data);
+}
+
+export async function fetchText(url: string, options: FetchOptions = {}): Promise<Result<string>> {
+  const response = await request(url, options);
+  if (!response.ok) return fail(response.error);
+  try {
+    return ok(await response.value.text());
+  } catch (error) {
+    return fail(`${errorMessage(error)} at ${redact(url)}`);
+  }
 }

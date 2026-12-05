@@ -15,6 +15,7 @@ export {
   readMedia,
   readPendingKeys,
   readSchedule,
+  readSeasonTargets,
   readState,
   readStillsTargets,
 } from './media';

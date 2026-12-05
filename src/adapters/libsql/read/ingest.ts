@@ -1,4 +1,4 @@
-import type { SeasonEpisodes, StillsTarget } from '../../../core/ports';
+import type { SeasonEpisodes, SeasonTarget, StillsTarget } from '../../../core/ports';
 import { attempt, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import { externalIds } from '../codec';
@@ -66,6 +66,38 @@ export function readStillsTargets(sql: Sql, limit: number): Promise<Result<Still
         episodes,
         seasons,
         images: num(row.images) ?? 0,
+      };
+    });
+  });
+}
+
+export function readSeasonTargets(sql: Sql, limit: number): Promise<Result<SeasonTarget[]>> {
+  return attempt(async () => {
+    const result = await sql.execute({
+      sql: `SELECT s.media_id AS id, m.key, MIN(s.url) AS url, MAX(s.added_at) AS added,
+              COUNT(DISTINCT s.season) AS seasons,
+              COUNT(DISTINCT s.season || ':' || s.episode) AS episodes
+            FROM media_source s JOIN media m ON m.id=s.media_id
+            WHERE s.provider='Alloha' AND m.visible=1 AND s.season>0
+            GROUP BY s.media_id
+            HAVING (m.total_seasons IS NOT NULL AND COUNT(DISTINCT s.season) < m.total_seasons)
+                OR (m.total_episodes IS NOT NULL
+                    AND COUNT(DISTINCT s.season || ':' || s.episode) < m.total_episodes)
+            ORDER BY s.media_id LIMIT ?`,
+      args: [limit],
+    });
+    return collect(result.rows, (row) => {
+      const id = num(row.id);
+      const key = text(row.key);
+      const url = text(row.url);
+      if (id === null || key === null || url === null) return null;
+      return {
+        id,
+        key,
+        url,
+        seasons: num(row.seasons) ?? 0,
+        episodes: num(row.episodes) ?? 0,
+        addedAt: num(row.added) ?? 0,
       };
     });
   });
