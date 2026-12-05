@@ -9,7 +9,8 @@ export type SqlArg =
   | Uint8Array
   | ArrayBuffer
   | null
-  | undefined;
+  | undefined
+  | readonly SqlArg[];
 export type SqlArgs = readonly SqlArg[] | Record<string, SqlArg>;
 export type SqlRow = Record<string, Cell>;
 export type SqlStatement = { sql: string; args?: SqlArgs };
@@ -47,7 +48,9 @@ const POSITIONAL = /\?/g;
 function value(arg: SqlArg): postgres.SerializableParameter {
   if (arg === undefined) return null;
   if (arg instanceof ArrayBuffer) return new Uint8Array(arg);
-  return arg;
+  if (Array.isArray(arg))
+    return (arg as readonly SqlArg[]).map(value) as unknown as postgres.SerializableParameter;
+  return arg as postgres.SerializableParameter;
 }
 
 function position(statement: SqlStatement): {

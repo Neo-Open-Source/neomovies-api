@@ -18,7 +18,7 @@ import { publicId } from '../../../core/public-id';
 import { errorMessage, fail, ok, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import { num } from '../rows';
-import { type Arg, apply, chunks, idsForKeys, type Stmt } from './sql';
+import { type Arg, apply, bulkRows, chunks, idsForKeys, type Stmt } from './sql';
 import {
   CHARACTER_INSERT,
   EPISODE_IMAGE_INSERT,
@@ -70,20 +70,10 @@ async function writeCandidates(
   }
 
   for (const chunk of chunks(candidates, 300)) {
-    try {
-      const results = await sql.batch(
-        chunk.map((candidate) => ({
-          sql: MEDIA_UPSERT,
-          args: mediaArgs(candidate, now, publicId(pool), seededAt),
-        })),
-      );
-      for (const result of results) {
-        const row = result.rows[0];
-        if (row !== undefined) ids.set(String(row.key), Number(row.id));
-      }
-    } catch (error) {
-      return fail(errorMessage(error));
-    }
+    const rows = chunk.map((candidate) => mediaArgs(candidate, now, publicId(pool), seededAt));
+    const saved = await bulkRows(sql, MEDIA_UPSERT, rows, 300);
+    if (!saved.ok) return fail(saved.error);
+    for (const row of saved.value) ids.set(String(row.key), Number(row.id));
   }
 
   const statements: Stmt[] = [];
