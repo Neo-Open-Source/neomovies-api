@@ -54,6 +54,26 @@ export function mediaRoutes(app: Hono, store: Store): void {
     return ok(c, result.value);
   });
 
+  app.get('/api/v1/catalog/media/:id/episodes', async (c) => {
+    const params = IdParams.safeParse(c.req.param());
+    if (!params.success) return fail(c, 'invalid media id', 400);
+
+    const seasonParam = Number.parseInt(c.req.query('season') ?? '', 10);
+    const fromParam = Number.parseInt(c.req.query('from') ?? '', 10);
+    const limitParam = Number.parseInt(c.req.query('limit') ?? '', 10);
+    const result = await store.readEpisodePage(params.data.id, {
+      season: Number.isInteger(seasonParam) && seasonParam > 0 ? seasonParam : null,
+      ...(Number.isInteger(fromParam) && fromParam > 0 ? { from: fromParam } : {}),
+      ...(Number.isInteger(limitParam) && limitParam > 0
+        ? { limit: Math.min(limitParam, 100) }
+        : {}),
+    });
+    if (!result.ok) return storeFail(c, result.error);
+    if (result.value === null) return fail(c, 'media not found', 404);
+
+    return ok(c, result.value);
+  });
+
   app.get('/api/v1/catalog/media/:id/stills', async (c) => {
     const params = IdParams.safeParse(c.req.param());
     if (!params.success) return fail(c, 'invalid media id', 400);

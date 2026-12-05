@@ -37,6 +37,7 @@ export function createStore(sql: Sql, now: () => number = Date.now): Store {
     readBrowse: (query) => readers.readBrowse(sql, query),
     readMedia: (id, options) => readers.readMedia(sql, id, options),
     readDetail: (id) => readers.readDetail(sql, id),
+    readEpisodePage: (id, query) => readers.readEpisodePage(sql, id, query),
     readEpisodeImages: (id, query) => readers.readEpisodeImages(sql, id, query),
     upsertProviderItems: (provider, items, at) =>
       writers.upsertProviderItems(sql, provider, items, at),

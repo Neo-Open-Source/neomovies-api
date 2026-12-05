@@ -13,6 +13,7 @@ export {
 } from './catalog';
 export {
   readEpisodeImages,
+  readEpisodePage,
   readMedia,
   readPendingKeys,
   readSchedule,

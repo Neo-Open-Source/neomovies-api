@@ -1,6 +1,11 @@
 import type { Character, EpisodeImage, Media, MediaFormat, Player } from '../../../core/domain';
 import { canonicalTranslation, coverageIncomplete, revealedPlayerUi } from '../../../core/players';
-import type { MediaReadOptions, StillsQuery } from '../../../core/ports';
+import type {
+  EpisodePage,
+  EpisodePageQuery,
+  MediaReadOptions,
+  StillsQuery,
+} from '../../../core/ports';
 import { attempt, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import { externalIds, genreList, ratings } from '../codec';
@@ -210,6 +215,91 @@ function imageList(rows: readonly Record<string, Cell>[]): EpisodeImage[] {
     const original = text(entry.url_original);
     if (url === null || original === null) return null;
     return { season: num(entry.season), episode: num(entry.episode), url, original };
+  });
+}
+
+export function readEpisodePage(
+  sql: Sql,
+  id: number,
+  query: EpisodePageQuery,
+): Promise<Result<EpisodePage | null>> {
+  return attempt(async () => {
+    const found = await sql.execute({
+      sql: `SELECT id, banner, banner_original, total_seasons FROM media
+            WHERE public_id=? AND library <> 'neodrama'`,
+      args: [id],
+    });
+    const row = found.rows[0];
+    if (row === undefined) return null;
+    const internalId = num(row.id);
+    if (internalId === null) return null;
+
+    const stats = await sql.execute({
+      sql: `SELECT season FROM media_source WHERE media_id=? AND season > 0 AND episode > 0
+            GROUP BY season ORDER BY season`,
+      args: [internalId],
+    });
+    const seasons = collect(stats.rows, (entry) => {
+      const season = num(entry.season);
+      return season !== null && season > 0 ? season : null;
+    }).sort((a, b) => a - b);
+    const season = query.season ?? seasons[0] ?? 0;
+    const from = query.from !== undefined && query.from > 0 ? query.from : 0;
+    const limit = Math.min(Math.max(query.limit ?? 40, 1), 100);
+
+    const counted = await sql.execute({
+      sql: `SELECT COUNT(DISTINCT episode) AS n FROM media_source
+            WHERE media_id=? AND season=? AND episode > 0`,
+      args: [internalId, season],
+    });
+    const total = num(counted.rows[0]?.n) ?? 0;
+    const list = await sql.execute({
+      sql: `SELECT DISTINCT episode FROM media_source
+            WHERE media_id=? AND season=? AND episode > 0
+            ORDER BY episode LIMIT ? OFFSET ?`,
+      args: [internalId, season, limit, from],
+    });
+    const numbers = collect(list.rows, (entry) => {
+      const episode = num(entry.episode);
+      return episode !== null && episode > 0 ? episode : null;
+    });
+    const first = numbers[0];
+    const last = numbers.at(-1);
+    const images =
+      first !== undefined && last !== undefined
+        ? await sql.execute({
+            sql: `SELECT season, episode, url, url_original FROM media_episode_image
+                WHERE media_id=? AND ((season=0 AND episode BETWEEN ? AND ?)
+                   OR (season=? AND episode BETWEEN ? AND ?))
+                ORDER BY season, episode`,
+            args: [internalId, first, last, season, first, last],
+          })
+        : { rows: [] };
+    const byEpisode = new Map<number, { image: string; original: string | null }>();
+    for (const entry of images.rows) {
+      const episode = num(entry.episode);
+      const image = text(entry.url);
+      if (episode === null || image === null) continue;
+      if (num(entry.season) === season || !byEpisode.has(episode)) {
+        byEpisode.set(episode, { image, original: text(entry.url_original) });
+      }
+    }
+
+    return {
+      season,
+      seasons,
+      totalSeasons: num(row.total_seasons),
+      total,
+      next: from + numbers.length < total ? from + numbers.length : null,
+      banner: text(row.banner),
+      bannerOriginal: text(row.banner_original),
+      items: numbers.map((number) => ({
+        number,
+        image: byEpisode.get(number)?.image ?? null,
+        original: byEpisode.get(number)?.original ?? null,
+        available: true,
+      })),
+    };
   });
 }
 

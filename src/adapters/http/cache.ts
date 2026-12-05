@@ -10,6 +10,7 @@ const CACHED_PATHS = [
   '/api/v1/catalog/collections',
   '/api/v1/catalog/collections/*',
   '/api/v1/catalog/schedule',
+  '/api/v1/catalog/media/*',
 ];
 
 export function cachedPaths(): readonly string[] {

@@ -38,6 +38,28 @@ export type StillsQuery = {
   to?: number;
 };
 
+export type EpisodePageQuery = {
+  season?: number | null;
+  from?: number;
+  limit?: number;
+};
+
+export type EpisodePage = {
+  season: number | null;
+  seasons: number[];
+  totalSeasons: number | null;
+  total: number;
+  next: number | null;
+  banner: string | null;
+  bannerOriginal: string | null;
+  items: {
+    number: number;
+    image: string | null;
+    original: string | null;
+    available: boolean;
+  }[];
+};
+
 export type Cache = {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
@@ -103,6 +125,7 @@ export type Store = {
   readVisibleIds(limit: number): Promise<Result<number[]>>;
   readPlayableIds(limit: number): Promise<Result<number[]>>;
   readDetail(id: number): Promise<Result<DetailPayload | null>>;
+  readEpisodePage(id: number, query: EpisodePageQuery): Promise<Result<EpisodePage | null>>;
   readEpisodeImages(id: number, query: StillsQuery): Promise<Result<EpisodeImage[]>>;
   readPendingKeys(
     limit: number,
