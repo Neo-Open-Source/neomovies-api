@@ -19,7 +19,7 @@ type Row = {
   visible?: boolean;
 };
 
-async function seed(db: ReturnType<typeof testDb>, rows: readonly Row[]): Promise<void> {
+async function seed(db: Awaited<ReturnType<typeof testDb>>, rows: readonly Row[]): Promise<void> {
   await db.store.migrate();
   for (const row of rows) {
     await db.sql.execute({
@@ -111,7 +111,7 @@ const rows: readonly Row[] = [
 
 describe('search', () => {
   it('matches any case and ranks an exact title first', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await seed(db, rows);
       const result = await db.store.search(query({ q: 'след' }));
@@ -122,12 +122,12 @@ describe('search', () => {
       expect(result.value.items[0]?.site).toBe('neowatch');
       expect(result.value.items[1]?.site).toBe('neoani');
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('finds a title by an alias and by the original name', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await seed(db, rows);
       const alias = await db.store.search(query({ q: 'тумане' }));
@@ -135,12 +135,12 @@ describe('search', () => {
       const original = await db.store.search(query({ q: 'TRACKER' }));
       expect(original.ok && original.value.items.map((item) => item.id)).toEqual([4]);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('applies the site, kind, year and json filters', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await seed(db, rows);
       const anime = await db.store.search(query({ q: 'след', site: 'neoani' }));
@@ -158,23 +158,23 @@ describe('search', () => {
       const country = await db.store.search(query({ q: '', countries: ['Россия'] }));
       expect(country.ok && country.value.items.map((item) => item.id)).toEqual([1]);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('hides invisible and eastern titles', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await seed(db, [...rows, { publicId: 7, title: 'След солнца', visible: false }]);
       const result = await db.store.search(query({ q: 'след' }));
       expect(result.ok && result.value.total).toBe(5);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('paginates and keeps the full total', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await seed(db, rows);
       const first = await db.store.search(query({ q: 'след', limit: 2 }));
@@ -183,7 +183,7 @@ describe('search', () => {
       expect(second.ok && second.value.items.map((item) => item.id)).toEqual([2, 4]);
       expect(second.ok && second.value.total).toBe(5);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 });

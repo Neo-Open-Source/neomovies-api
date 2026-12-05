@@ -54,7 +54,7 @@ const LATIN = /[A-Za-z]/;
 export function originalTitleOf(media: Media): string | null {
   return (
     media.originalTitle ??
-    media.aliases.find((alias) => /[^\u0000-\u007f]/.test(alias) && !/[а-яё]/i.test(alias)) ??
+    media.aliases.find((alias) => /[\u0080-\u{10FFFF}]/u.test(alias) && !/[а-яё]/i.test(alias)) ??
     null
   );
 }

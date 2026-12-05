@@ -1,24 +1,28 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { createApp } from '../adapters/http/app';
-import { localSql } from '../adapters/libsql/client';
-import { createStore } from '../adapters/libsql/store';
+import { createStore } from '../adapters/pg/store';
+import { valkeyCache } from '../adapters/valkey/cache';
 import { createYaniCollections } from '../adapters/yani/collections';
+import { openSql } from './db';
 import { loadEnvFile, optional } from './env';
 
 loadEnvFile();
 
-const dbPath = optional('LOCAL_DB') ?? 'catalog.db';
 const port = Number(optional('API_PORT') ?? '8787');
 const host = optional('API_HOST') ?? '127.0.0.1';
-const store = createStore(localSql(dbPath));
+const store = createStore(openSql());
+const cache =
+  optional('CACHE_ENABLED') === 'false'
+    ? undefined
+    : valkeyCache(optional('VALKEY_URL') ?? 'redis://127.0.0.1:6379');
 const app = createApp({
   store,
+  ...(cache === undefined ? {} : { cache }),
   collections: createYaniCollections({
     baseUrl: optional('YANI_API_URL') ?? 'https://api.yani.tv',
     appToken: optional('YANI_APP_TOKEN') ?? '',
   }),
-  enableCache: false,
 });
 
 async function toRequest(req: IncomingMessage): Promise<Request> {
@@ -39,7 +43,7 @@ async function toRequest(req: IncomingMessage): Promise<Request> {
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const response = await app.fetch(await toRequest(req), {}, {} as ExecutionContext);
+  const response = await app.fetch(await toRequest(req), {}, {} as Parameters<typeof app.fetch>[2]);
   const headers: Record<string, string> = {};
   response.headers.forEach((value, name) => {
     headers[name] = value;
@@ -64,5 +68,5 @@ createServer((req, res) => {
     res.end('internal error');
   });
 }).listen(port, host, () => {
-  console.log(JSON.stringify({ listening: `http://${host}:${port}`, db: dbPath }));
+  console.log(JSON.stringify({ listening: `http://${host}:${port}` }));
 });

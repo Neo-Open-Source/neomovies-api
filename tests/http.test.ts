@@ -6,7 +6,7 @@ import { candidate, NOW, testDb } from './helpers/db';
 
 describe('catalog API', () => {
   it('serves the v1 envelope and a detail card from the local database', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await db.store.migrate();
       expect((await db.store.upsertCandidates([candidate()])).ok).toBe(true);
@@ -64,12 +64,12 @@ describe('catalog API', () => {
       const badFeed = await app.request('/api/v1/catalog/lists/unknown');
       expect(badFeed.status).toBe(400);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('serves one season of players and summarizes the rest', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await db.store.migrate();
       await db.store.upsertCandidates([candidate()]);
@@ -139,12 +139,12 @@ describe('catalog API', () => {
       expect(bareBody.data.episodes).toEqual([]);
       expect(bareBody.data.seasonStats).toHaveLength(3);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('composes the detail page payload', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await db.store.migrate();
       await db.store.upsertCandidates([candidate()]);
@@ -201,12 +201,12 @@ describe('catalog API', () => {
       expect(body.data.franchise).toEqual([]);
       expect(body.data.similar).toEqual([]);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('serves search results through the v1 envelope', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await db.store.migrate();
       expect((await db.store.upsertCandidates([candidate()])).ok).toBe(true);
@@ -238,12 +238,12 @@ describe('catalog API', () => {
       const invalid = await app.request('/api/v1/catalog/search?q=');
       expect(invalid.status).toBe(400);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('serves the upcoming schedule window filtered by site', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await db.store.migrate();
       await db.store.upsertCandidates([candidate()]);
@@ -269,7 +269,7 @@ describe('catalog API', () => {
       const bad = await app.request('/api/v1/catalog/schedule?days=0');
       expect(bad.status).toBe(400);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 });

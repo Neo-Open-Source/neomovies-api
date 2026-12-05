@@ -1,3 +1,4 @@
+export { writeArt } from './write/art';
 export { replaceFeed, writeCollection, writeState } from './write/catalog';
 export { refreshFacets } from './write/facets';
 export { readPublicIds, seedCandidates, upsertCandidates, upsertDetails } from './write/media';

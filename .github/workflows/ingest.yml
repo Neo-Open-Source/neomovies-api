@@ -21,6 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  VALKEY_URL: ${{ secrets.VALKEY_URL }}
   TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
   TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
   TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
@@ -33,6 +35,7 @@ env:
   CATALOG_PAGES: 4000
   CATALOG_FULL: 0
   POSTER_LIMIT: 6000
+  ART_LIMIT: 15000
   COLLAPSE_SEARCH_URL: ${{ secrets.COLLAPSE_SEARCH_URL }}
   COLLAPSE_EMBED_URL: ${{ secrets.COLLAPSE_EMBED_URL }}
   COLLAPSE_TOKEN: ${{ secrets.COLLAPSE_TOKEN }}
@@ -69,7 +72,7 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ]; then
             echo "STAGES=$INPUT_STAGES" >> "$GITHUB_ENV"
           elif [ "$SCHEDULE" = "0 0 * * *" ]; then
-            echo "STAGES=catalog,seed,posters,anime,movies,collections,pipeline,feeds,prune" >> "$GITHUB_ENV"
+            echo "STAGES=catalog,seed,posters,anime,movies,collections,art,pipeline,feeds,prune" >> "$GITHUB_ENV"
             if [ "$(date -u +%d)" = "01" ]; then
               echo "CATALOG_FULL=1" >> "$GITHUB_ENV"
             fi

@@ -12,7 +12,10 @@ export function readMedia(
   options: MediaReadOptions = {},
 ): Promise<Result<Media | null>> {
   return attempt(async () => {
-    const found = await sql.execute({ sql: 'SELECT * FROM media WHERE public_id=?', args: [id] });
+    const found = await sql.execute({
+      sql: "SELECT * FROM media WHERE public_id=? AND library <> 'neodrama'",
+      args: [id],
+    });
     const row = found.rows[0];
     if (row === undefined) return null;
     const internalId = num(row.id);
@@ -216,7 +219,10 @@ export function readEpisodeImages(
   query: StillsQuery,
 ): Promise<Result<EpisodeImage[]>> {
   return attempt(async () => {
-    const found = await sql.execute({ sql: 'SELECT id FROM media WHERE public_id=?', args: [id] });
+    const found = await sql.execute({
+      sql: "SELECT id FROM media WHERE public_id=? AND library <> 'neodrama'",
+      args: [id],
+    });
     const internalId = num(found.rows[0]?.id);
     if (internalId === null) return [];
     const { from, to } = query;

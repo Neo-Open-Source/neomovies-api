@@ -38,6 +38,12 @@ export type StillsQuery = {
   to?: number;
 };
 
+export type Cache = {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, ttlSeconds: number): Promise<void>;
+  close(): Promise<void>;
+};
+
 export type Store = {
   migrate(): Promise<Result<void>>;
   upsertCandidates(candidates: readonly Candidate[]): Promise<Result<number>>;
@@ -54,8 +60,10 @@ export type Store = {
     at: number,
     known?: ReadonlyMap<string, number>,
   ): Promise<Result<number>>;
-  readStillsTargets(limit: number): Promise<Result<StillsTarget[]>>;
+  readStillsTargets(limit: number, ids?: readonly number[]): Promise<Result<StillsTarget[]>>;
   readSeasonTargets(limit: number): Promise<Result<SeasonTarget[]>>;
+  readArtTargets(limit: number, ids?: readonly number[]): Promise<Result<ArtTarget[]>>;
+  writeArt(patches: readonly ArtPatch[]): Promise<Result<number>>;
   replaceSeasonPlayers(mediaId: number, players: readonly Player[]): Promise<Result<number>>;
   refreshPlayerMeta(mediaIds: readonly number[]): Promise<Result<void>>;
   writeEpisodeImages(
@@ -178,6 +186,45 @@ export type StillsTarget = {
   episodes: number[];
   seasons: SeasonEpisodes[];
   images: number;
+};
+
+export type ArtTarget = {
+  id: number;
+  kind: MediaKind;
+  tmdb: number;
+  description: string | null;
+  banner: string | null;
+  providerDescription: string | null;
+  genres: number;
+  rating: number | null;
+  votes: number | null;
+  year: number | null;
+  runtime: number | null;
+};
+
+export type ArtDetail = {
+  overview: string | null;
+  backdrop: string | null;
+  genres: readonly string[];
+  rating: number | null;
+  votes: number | null;
+  year: number | null;
+  runtime: number | null;
+};
+
+export type ArtPatch = {
+  id: number;
+  description: string | null;
+  banner: string | null;
+  genres: readonly string[] | null;
+  rating: number | null;
+  votes: number | null;
+  year: number | null;
+  runtime: number | null;
+};
+
+export type ArtSource = {
+  detail(kind: 'tv' | 'movie', tmdb: number): Promise<Result<ArtDetail>>;
 };
 
 export type LogEvent = {

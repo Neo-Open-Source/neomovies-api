@@ -4,10 +4,11 @@ import { createAllohaSeasons } from '../../adapters/alloha/seasons';
 import { createCollapsEnricher } from '../../adapters/collaps/client';
 import { createKodikStills } from '../../adapters/kodik/stills';
 import { createKpPosters } from '../../adapters/kp/posters';
-import { remoteSql } from '../../adapters/libsql/client';
-import { createStore } from '../../adapters/libsql/store';
+import { pgSql } from '../../adapters/pg/client';
+import { createStore } from '../../adapters/pg/store';
 import { createShikimoriSource } from '../../adapters/shikimori/client';
 import { createTenraiEnricher } from '../../adapters/tenrai/client';
+import { createTmdbArt } from '../../adapters/tmdb/art';
 import { createTmdbBackdrops } from '../../adapters/tmdb/backdrops';
 import { createTmdbEnricher } from '../../adapters/tmdb/client';
 import { createTmdbIds } from '../../adapters/tmdb/ids';
@@ -19,8 +20,7 @@ import { createYaniSource } from '../../adapters/yani/client';
 import { routeStills } from '../../core/stills';
 
 export type IngestEnv = {
-  TURSO_DATABASE_URL: string;
-  TURSO_AUTH_TOKEN: string;
+  DATABASE_URL: string;
   TMDB_API_KEY?: string | undefined;
   ALLOHA_API_URL?: string | undefined;
   ALLOHA_TOKEN?: string | undefined;
@@ -32,6 +32,8 @@ export type IngestEnv = {
   POSTER_LIMIT?: string | undefined;
   POSTER_BATCH?: string | undefined;
   POSTER_CONCURRENCY?: string | undefined;
+  ART_LIMIT?: string | undefined;
+  ART_CONCURRENCY?: string | undefined;
   YANI_API_URL?: string | undefined;
   YANI_APP_TOKEN?: string | undefined;
   SHIKIMORI_API_URL?: string | undefined;
@@ -85,7 +87,7 @@ export function createContext(env: IngestEnv) {
   });
 
   return {
-    store: createStore(remoteSql(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)),
+    store: createStore(pgSql(env.DATABASE_URL)),
     logger: log,
     yani,
     shikimori,
@@ -93,6 +95,7 @@ export function createContext(env: IngestEnv) {
     tmdb: createTmdbEnricher({ apiKey: tmdbKey }),
     tmdbIds: createTmdbIds({ apiKey: tmdbKey }),
     tmdbBackdrops: createTmdbBackdrops({ apiKey: tmdbKey }),
+    art: createTmdbArt({ apiKey: tmdbKey }),
     tmdbPosters: createTmdbPosters({ apiKey: tmdbKey }),
     kpPosters: createKpPosters(),
     movies: createTmdbMovies({ apiKey: tmdbKey, now: Date.now }),

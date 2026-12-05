@@ -51,8 +51,8 @@ const posterless = candidate({
 const noKp: KpPosterSource = { poster: async () => ok(null) };
 const noTmdb: TmdbPosterSource = { poster: async () => ok(null) };
 
-async function prepare(): Promise<ReturnType<typeof testDb>> {
-  const db = testDb();
+async function prepare(): Promise<Awaited<ReturnType<typeof testDb>>> {
+  const db = await testDb();
   await db.store.migrate();
   await db.store.upsertCandidates([posterless]);
   await db.store.appendPlayers([{ key: 'tmdb_555', players: providerItem().players }], NOW);
@@ -94,7 +94,7 @@ describe('poster backfill', () => {
       expect(provider.rows[0]?.poster).toBe('/image/kp/poster/777.jpg');
       expect(provider.rows[0]?.poster_checked_at).toBe(NOW);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
@@ -114,7 +114,7 @@ describe('poster backfill', () => {
       const media = await db.sql.execute('SELECT poster FROM media WHERE key=?', ['tmdb_555']);
       expect(media.rows[0]?.poster).toBe('/image/tmdb/backdrop/w500/poster.jpg');
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
@@ -153,7 +153,7 @@ describe('poster backfill', () => {
       );
       expect(done.rows[0]?.poster_checked_at).toBe(NOW);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 });

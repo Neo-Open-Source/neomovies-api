@@ -22,7 +22,7 @@ const source: CandidateSource = {
 
 describe('catalog harvest', () => {
   it('stores unique candidates across pages and records state', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       const warnings: string[] = [];
       const result = await runHarvest({
@@ -50,7 +50,7 @@ describe('catalog harvest', () => {
   });
 
   it('keeps harvesting when one page fails', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       const broken: CandidateSource = {
         name: 'broken',

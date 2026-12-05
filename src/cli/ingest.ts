@@ -18,8 +18,7 @@ async function main(): Promise<void> {
   const stages = stagesFrom(process.argv.slice(2));
 
   const envs: IngestEnv = {
-    TURSO_DATABASE_URL: env('TURSO_DATABASE_URL'),
-    TURSO_AUTH_TOKEN: env('TURSO_AUTH_TOKEN'),
+    DATABASE_URL: env('DATABASE_URL'),
     TMDB_API_KEY: optional('TMDB_API_KEY'),
     ALLOHA_API_URL: optional('ALLOHA_API_URL'),
     ALLOHA_TOKEN: optional('ALLOHA_TOKEN'),
@@ -30,6 +29,8 @@ async function main(): Promise<void> {
     POSTER_LIMIT: optional('POSTER_LIMIT'),
     POSTER_BATCH: optional('POSTER_BATCH'),
     POSTER_CONCURRENCY: optional('POSTER_CONCURRENCY'),
+    ART_LIMIT: optional('ART_LIMIT'),
+    ART_CONCURRENCY: optional('ART_CONCURRENCY'),
     YANI_API_URL: optional('YANI_API_URL'),
     YANI_APP_TOKEN: optional('YANI_APP_TOKEN'),
     SHIKIMORI_API_URL: optional('SHIKIMORI_API_URL'),

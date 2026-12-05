@@ -29,13 +29,9 @@ function seasonPlayer(season: number, episode: number): Player {
 
 describe('lastSeasonEpisode', () => {
   it('takes the highest episode of the newest season', () => {
-    expect(
-      lastSeasonEpisode([
-        seasonPlayer(1, 25),
-        seasonPlayer(2, 17),
-        seasonPlayer(3, 4),
-      ]),
-    ).toBe(4);
+    expect(lastSeasonEpisode([seasonPlayer(1, 25), seasonPlayer(2, 17), seasonPlayer(3, 4)])).toBe(
+      4,
+    );
   });
 
   it('ignores seasonless players', () => {

@@ -1,5 +1,6 @@
 import { discoverThemes } from '../../adapters/tmdb/theme-source';
 import { THEMES } from '../../adapters/tmdb/themes';
+import { runArt } from '../../core/art';
 import { runAttach } from '../../core/attach';
 import { runCatalog } from '../../core/catalog';
 import { runCollections } from '../../core/collections';
@@ -23,6 +24,7 @@ export const STAGES = [
   'vibix',
   'stills',
   'seasons',
+  'art',
   'catalog',
   'seed',
   'posters',
@@ -82,6 +84,23 @@ export async function runStage(env: IngestEnv, stage: Stage): Promise<Result<Sta
         candidates: result.value.titles,
         enriched: result.value.replaced,
         visible: result.value.players,
+      });
+    }
+    case 'art': {
+      const result = await runArt({
+        store: ctx.store,
+        source: ctx.art,
+        logger: ctx.logger,
+        config: {
+          limit: Number(env.ART_LIMIT ?? '4000'),
+          concurrency: Number(env.ART_CONCURRENCY ?? '8'),
+        },
+      });
+      if (!result.ok) return fail(result.error);
+      return ok({
+        ...empty(stage),
+        candidates: result.value.titles,
+        enriched: result.value.described + result.value.bannered + result.value.meta,
       });
     }
     case 'vibix': {

@@ -16,24 +16,13 @@ import { collect, mediaKind, num, text } from '../rows';
 
 const TOKEN_SPLIT = /\s+/;
 
-function wildcard(term: string): string {
-  let out = '';
-  for (const char of term) {
-    const lower = char.toLowerCase();
-    const upper = char.toUpperCase();
-    out +=
-      lower !== upper && lower.length === 1 && upper.length === 1
-        ? `[${lower}${upper}]`
-        : char === '*' || char === '?' || char === '[' || char === ']'
-          ? `[${char}]`
-          : char;
-  }
-  return out;
+function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
 function patterns(query: string): { exact: string; prefix: string; word: string } {
-  const body = wildcard(query);
-  return { exact: body, prefix: `${body}*`, word: `* ${body}*` };
+  const body = escapeLike(query);
+  return { exact: body, prefix: `${body}%`, word: `% ${body}%` };
 }
 
 type Clause = { sql: string; args: (string | number)[] };
@@ -82,9 +71,9 @@ function filters(query: SearchQuery): Clause[] {
 
 function tokenClauses(tokens: readonly string[]): Clause[] {
   return tokens.map((token) => {
-    const pattern = `*${wildcard(token)}*`;
+    const pattern = `%${escapeLike(token)}%`;
     return {
-      sql: '(m.title GLOB ? OR m.original_title GLOB ? OR m.aliases GLOB ? OR m.genres GLOB ?)',
+      sql: '(m.title ILIKE ? OR m.original_title ILIKE ? OR m.aliases ILIKE ? OR m.genres ILIKE ?)',
       args: [pattern, pattern, pattern, pattern],
     };
   });
@@ -105,7 +94,7 @@ export function readSearch(sql: Sql, query: SearchQuery): Promise<Result<SearchP
         : (() => {
             const rank = patterns(normalized);
             return {
-              sql: `CASE WHEN m.title GLOB ? THEN 4 WHEN m.title GLOB ? THEN 3 WHEN m.title GLOB ? THEN 2 ELSE 1 END`,
+              sql: `CASE WHEN lower(m.title) = lower(?) THEN 4 WHEN m.title ILIKE ? THEN 3 WHEN m.title ILIKE ? THEN 2 ELSE 1 END`,
               args: [rank.exact, rank.prefix, rank.word],
             };
           })();

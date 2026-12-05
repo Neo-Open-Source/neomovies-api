@@ -64,7 +64,7 @@ const attachEnricher: Enricher = {
 
 describe('attach stage', () => {
   it('writes consecutive titles in one batched call', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       const piped = await runPipeline({
         store: db.store,
@@ -101,12 +101,12 @@ describe('attach stage', () => {
       if (!media.ok || media.value === null) return;
       expect(media.value.players.some((player) => player.provider === 'Vibix')).toBe(true);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('skips titles that already have the provider', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await runPipeline({
         store: db.store,
@@ -135,7 +135,7 @@ describe('attach stage', () => {
       expect(second.ok).toBe(true);
       if (second.ok) expect(second.value.attached).toBe(0);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 });

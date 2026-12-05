@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { cache } from 'hono/cache';
-import type { Store } from '../../core/ports';
+import type { Cache, Store } from '../../core/ports';
 import type { createYaniCollections } from '../yani/collections';
+import { cached, cachedPaths } from './cache';
 import { imageResponse } from './image';
 import { ok } from './respond';
 import { collectionRoutes } from './routes/collections';
@@ -11,8 +11,8 @@ import { scheduleRoutes } from './routes/schedule';
 import { searchRoutes } from './routes/search';
 
 export type ApiEnv = {
-  TURSO_DATABASE_URL: string;
-  TURSO_AUTH_TOKEN: string;
+  DATABASE_URL: string;
+  VALKEY_URL?: string;
   YANI_API_URL?: string;
   YANI_APP_TOKEN?: string;
   CACHE_ENABLED?: string;
@@ -20,33 +20,15 @@ export type ApiEnv = {
 
 export type AppOptions = {
   store: Store;
-  enableCache?: boolean;
+  cache?: Cache;
   collections?: ReturnType<typeof createYaniCollections>;
 };
-
-const CACHED_PATHS = [
-  '/api/v1/catalog/lists/*',
-  '/api/v1/catalog/browse',
-  '/api/v1/catalog/search',
-  '/api/v1/catalog/collections',
-  '/api/v1/catalog/collections/*',
-  '/api/v1/catalog/schedule',
-];
 
 export function createApp(options: AppOptions): Hono {
   const app = new Hono();
 
-  if (options.enableCache === true) {
-    for (const path of CACHED_PATHS) {
-      app.use(
-        path,
-        cache({
-          cacheName: 'neowatch-catalog',
-          cacheControl: 'public, max-age=120, stale-while-revalidate=600',
-          onCacheNotAvailable: false,
-        }),
-      );
-    }
+  if (options.cache !== undefined) {
+    for (const path of cachedPaths()) app.use(path, cached(options.cache));
   }
 
   app.get('/image/:provider/:type/:size/:key', imageResponse);

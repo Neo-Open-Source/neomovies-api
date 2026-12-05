@@ -23,19 +23,25 @@ export function readPendingKeys(
   });
 }
 
-export function readStillsTargets(sql: Sql, limit: number): Promise<Result<StillsTarget[]>> {
+export function readStillsTargets(
+  sql: Sql,
+  limit: number,
+  ids: readonly number[] = [],
+): Promise<Result<StillsTarget[]>> {
   return attempt(async () => {
+    const filter = ids.length === 0 ? '' : ` AND m.id IN (${ids.map(() => '?').join(',')})`;
     const result = await sql.execute({
       sql: `SELECT m.key, m.kind, m.external_ids, m.title, m.original_title, m.year,
-              (SELECT json_group_array(DISTINCT s.episode) FROM media_source s
+              (SELECT jsonb_agg(DISTINCT s.episode) FROM media_source s
                WHERE s.media_id=m.id AND s.episode>0) AS episodes,
-              (SELECT json_group_array(json_array(s.season, s.episode)) FROM media_source s
+              (SELECT jsonb_agg(jsonb_build_array(s.season, s.episode)) FROM media_source s
                WHERE s.media_id=m.id AND s.episode>0 AND s.season IS NOT NULL) AS pairs,
               (SELECT COUNT(*) FROM media_episode_image e WHERE e.media_id=m.id) AS images
             FROM media m WHERE m.visible=1
               AND EXISTS (SELECT 1 FROM media_source s WHERE s.media_id=m.id AND s.episode>0)
-            ORDER BY m.id LIMIT ?`,
-      args: [limit],
+              ${filter}
+            ORDER BY images, m.id LIMIT ?`,
+      args: [...ids, limit],
     });
     return collect(result.rows, (row) => {
       const key = text(row.key);
@@ -79,7 +85,7 @@ export function readSeasonTargets(sql: Sql, limit: number): Promise<Result<Seaso
               COUNT(DISTINCT s.season || ':' || s.episode) AS episodes
             FROM media_source s JOIN media m ON m.id=s.media_id
             WHERE s.provider='Alloha' AND m.visible=1 AND s.season>0
-            GROUP BY s.media_id
+            GROUP BY s.media_id, m.key, m.total_seasons, m.total_episodes
             HAVING (m.total_seasons IS NOT NULL AND COUNT(DISTINCT s.season) < m.total_seasons)
                 OR (m.total_episodes IS NOT NULL
                     AND COUNT(DISTINCT s.season || ':' || s.episode) < m.total_episodes)

@@ -1,7 +1,7 @@
 import { createAllohaSeasons } from '../adapters/alloha/seasons';
-import { localSql } from '../adapters/libsql/client';
-import { createStore } from '../adapters/libsql/store';
+import { createStore } from '../adapters/pg/store';
 import { runSeasons } from '../core/seasons';
+import { openSql } from './db';
 import { loadEnvFile, optional } from './env';
 
 // Fetches the full season and episode list from each Alloha player page. The
@@ -25,8 +25,7 @@ const limit = Number.parseInt(args.get('limit') ?? '100000', 10);
 const concurrency = Number.parseInt(args.get('concurrency') ?? '6', 10);
 const referer = optional('ALLOHA_REFERER') ?? 'https://ru.yummyani.me/';
 
-const sql = localSql(optional('LOCAL_DB') ?? 'catalog.db');
-await sql.execute('PRAGMA busy_timeout = 15000');
+const sql = openSql();
 
 const startedAt = Date.now();
 const store = createStore(sql);

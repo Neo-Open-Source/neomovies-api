@@ -71,7 +71,7 @@ export function rankSimilar(
     Math.log((pool.length + 1) / ((documentFrequency.get(genre) ?? 0) + 1)) + 1;
 
   const targetWeight = target.genres.reduce((sum, genre) => sum + idf(genre), 0);
-  return pool
+  const scored = pool
     .map((item) => {
       const shared = item.genres.filter((genre) => target.genres.includes(genre));
       const candidateWeight = item.genres.reduce((sum, genre) => sum + idf(genre), 0);
@@ -92,8 +92,9 @@ export function rankSimilar(
         quality * 0.4;
       return { item, score, shared: shared.length };
     })
-    .filter((entry) => entry.shared > 0)
-    .sort((a, b) => b.score - a.score || (b.item.rating ?? 0) - (a.item.rating ?? 0))
-    .slice(0, limit)
-    .map((entry) => entry.item);
+    .sort((a, b) => b.score - a.score || (b.item.rating ?? 0) - (a.item.rating ?? 0));
+  // Titles seeded from the player catalog can have no genres at all; without
+  // this fallback their detail page never shows similar titles.
+  const matching = scored.filter((entry) => entry.shared > 0);
+  return (matching.length > 0 ? matching : scored).slice(0, limit).map((entry) => entry.item);
 }

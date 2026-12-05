@@ -147,7 +147,7 @@ describe('runSeasons', () => {
 
 describe('season targets', () => {
   it('selects visible titles whose players cover fewer seasons than tmdb knows', async () => {
-    const db = testDb();
+    const db = await testDb();
     await db.store.migrate();
     try {
       await db.store.upsertCandidates([
@@ -196,12 +196,12 @@ describe('season targets', () => {
       if (!after.ok) return;
       expect(after.value).toHaveLength(0);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('skips titles without a known season total', async () => {
-    const db = testDb();
+    const db = await testDb();
     await db.store.migrate();
     try {
       await db.store.upsertCandidates([candidate({ key: 'alloha_2', kind: 'tv' })]);
@@ -223,7 +223,7 @@ describe('season targets', () => {
       if (!targets.ok) return;
       expect(targets.value).toHaveLength(0);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 });

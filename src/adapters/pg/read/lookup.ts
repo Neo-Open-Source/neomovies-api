@@ -6,7 +6,7 @@ import { collect, FEED_COLUMNS, feedCardFromRow, mediaKind, num, text } from '..
 export function readVisibleIds(sql: Sql, limit: number): Promise<Result<number[]>> {
   return attempt(async () => {
     const result = await sql.execute({
-      sql: 'SELECT public_id FROM media WHERE visible = 1 ORDER BY id LIMIT ?',
+      sql: "SELECT public_id FROM media WHERE visible = 1 AND library <> 'neodrama' ORDER BY id LIMIT ?",
       args: [limit],
     });
     return collect(result.rows, (row) => num(row.public_id));
@@ -34,7 +34,7 @@ export function readUpdates(
     const result = await sql.execute({
       sql: `SELECT m.public_id, m.kind, m.library, m.format, m.title, m.poster, m.poster_original,
                    s.provider, s.season, s.episode, s.added_at
-            FROM media_source s INDEXED BY idx_source_added
+            FROM media_source s
             JOIN media m ON m.id = s.media_id
             WHERE s.added_at > 0 AND m.visible = 1
               AND ${site === 'all' ? "m.library <> 'neodrama'" : 'm.library = ?'}

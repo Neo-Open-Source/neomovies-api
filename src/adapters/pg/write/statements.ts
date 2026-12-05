@@ -56,9 +56,10 @@ export const MEDIA_DETAIL_UPDATE = `UPDATE media SET
   title_en=@titleEn, title_uk=@titleUk, updated_at=@updatedAt
   WHERE id=@mediaId`;
 
-export const PLAYER_INSERT = `INSERT OR IGNORE INTO media_source
+export const PLAYER_INSERT = `INSERT INTO media_source
   (media_id, provider, translation, url, season, episode, added_at)
-  VALUES(@mediaId, @provider, @translation, @url, @season, @episode, @addedAt)`;
+  VALUES(@mediaId, @provider, @translation, @url, @season, @episode, @addedAt)
+  ON CONFLICT DO NOTHING`;
 
 export const PLAYER_META_UPDATE = `UPDATE media SET
   last_player_at=COALESCE(@lastPlayerAt, media.last_player_at),
@@ -70,12 +71,15 @@ export const PLAYER_META_UPDATE = `UPDATE media SET
   added_to=COALESCE(@addedTo, media.added_to),
   updated_at=@updatedAt WHERE id=@mediaId`;
 
-export const CHARACTER_INSERT = `INSERT OR IGNORE INTO media_character
+export const CHARACTER_INSERT = `INSERT INTO media_character
   (media_id, character_id, name, russian, image, image_original, role, seiyuu, va_image, va_image_original)
-  VALUES(@mediaId, @characterId, @name, @russian, @image, @imageOriginal, @role, @seiyuu, @vaImage, @vaImageOriginal)`;
+  VALUES(@mediaId, @characterId, @name, @russian, @image, @imageOriginal, @role, @seiyuu, @vaImage, @vaImageOriginal)
+  ON CONFLICT DO NOTHING`;
 
-export const EPISODE_IMAGE_INSERT = `INSERT OR REPLACE INTO media_episode_image
-  (media_id, season, episode, url, url_original) VALUES(@mediaId, @season, @episode, @url, @urlOriginal)`;
+export const EPISODE_IMAGE_INSERT = `INSERT INTO media_episode_image
+  (media_id, season, episode, url, url_original) VALUES(@mediaId, @season, @episode, @url, @urlOriginal)
+  ON CONFLICT (media_id, season, episode) DO UPDATE SET
+    url=excluded.url, url_original=excluded.url_original`;
 
 export const FRANCHISE_UPSERT = `INSERT INTO franchise(key, title) VALUES(@key, @title)
   ON CONFLICT(key) DO UPDATE SET title=excluded.title`;

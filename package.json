@@ -4,35 +4,33 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev:api": "wrangler dev -c wrangler.api.jsonc",
     "dev:local": "tsx src/cli/serve.ts",
-    "dev:ingest": "wrangler dev -c wrangler.ingest.jsonc",
+    "migrate": "tsx src/cli/migrate.ts",
     "ingest": "tsx src/cli/ingest.ts",
     "dump": "tsx src/cli/dump.ts",
     "restore": "tsx src/cli/restore.ts",
-    "deploy:api": "wrangler deploy -c wrangler.api.jsonc",
-    "deploy:ingest": "wrangler deploy -c wrangler.ingest.jsonc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "biome check .",
     "format": "biome check --write .",
     "backfill:meta": "tsx src/cli/backfill-meta.ts",
-    "backfill:seasons": "tsx src/cli/backfill-seasons.ts"
+    "backfill:seasons": "tsx src/cli/backfill-seasons.ts",
+    "backfill:art": "tsx src/cli/backfill-art.ts",
+    "backfill:stills": "tsx src/cli/backfill-stills.ts"
   },
   "dependencies": {
-    "@libsql/client": "^0.18.0",
     "aws4fetch": "^1.0.20",
     "hono": "^4.13.23",
     "p-limit": "^7.3.3",
+    "postgres": "^4.2.0",
+    "redis": "^6.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
-    "@cloudflare/workers-types": "^5.20261127.1",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.169.0"
+    "vitest": "^5.1.2"
   }
 }

@@ -50,7 +50,7 @@ const enricher: Enricher = {
   },
 };
 
-function deps(db: ReturnType<typeof testDb>) {
+function deps(db: Awaited<ReturnType<typeof testDb>>) {
   return {
     store: db.store,
     sources: [source],
@@ -63,7 +63,7 @@ function deps(db: ReturnType<typeof testDb>) {
 
 describe('ingest pipeline', () => {
   it('stores candidates, drops posterless titles and materializes all three feeds', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       const result = await runPipeline(deps(db));
       expect(result.ok).toBe(true);
@@ -89,12 +89,12 @@ describe('ingest pipeline', () => {
       expect(detail.value.players).toHaveLength(1);
       expect(detail.value.ratings[0]?.source).toBe('yani');
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('is idempotent on a second run', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       const firstRun = await runPipeline(deps(db));
       const secondRun = await runPipeline(deps(db));
@@ -103,7 +103,7 @@ describe('ingest pipeline', () => {
       expect(inputs.ok).toBe(true);
       if (inputs.ok) expect(inputs.value).toHaveLength(2);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 });

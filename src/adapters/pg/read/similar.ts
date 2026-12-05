@@ -64,7 +64,7 @@ async function readPool(
   const result = await sql.execute({
     sql: `SELECT public_id, kind, format, title, year, poster, poster_original, rating, votes, status, genres
           FROM media WHERE ${clauses.join(' AND ')}
-          ORDER BY ABS(year - ?) ASC, rating DESC LIMIT ?`,
+          ORDER BY ABS(year - ?) ASC, rating DESC NULLS LAST LIMIT ?`,
     args,
   });
   return collect(result.rows, (row): SimilarCandidate | null => {

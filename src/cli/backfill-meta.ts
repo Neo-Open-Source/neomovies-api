@@ -1,6 +1,6 @@
 import pLimit from 'p-limit';
 import { SERIES_STATUS } from '../adapters/tmdb/backdrops';
-import { localSql } from '../adapters/libsql/client';
+import { openSql } from './db';
 import { loadEnvFile, optional } from './env';
 
 // Fills age ratings, aliases and localized names for catalog titles that came
@@ -19,7 +19,6 @@ const args = new Map(
 );
 const apiKey = optional('TMDB_API_KEY') ?? '';
 const token = optional('TMDB_ACCESS_TOKEN') ?? '';
-const dbPath = optional('LOCAL_DB') ?? 'catalog.db';
 const limit = Number.parseInt(args.get('limit') ?? '100000', 10);
 const concurrency = Number.parseInt(args.get('concurrency') ?? '16', 10);
 const all = args.has('all');
@@ -29,8 +28,7 @@ if (apiKey === '' && token === '') {
   process.exit(1);
 }
 
-const sql = localSql(dbPath);
-await sql.execute('PRAGMA busy_timeout = 15000');
+const sql = openSql();
 
 const CERT_AGES: Record<string, string> = {
   '18': '18+',
@@ -129,10 +127,10 @@ async function fetchMeta(kind: 'movie' | 'tv', id: number): Promise<TmdbMeta | n
   const headers: Record<string, string> = {};
   if (token !== '') headers.Authorization = `Bearer ${token}`;
   try {
-    const response = await fetch(
-      `https://api.themoviedb.org/3/${kind}/${id}?${query.toString()}`,
-      { headers, signal: AbortSignal.timeout(15_000) },
-    );
+    const response = await fetch(`https://api.themoviedb.org/3/${kind}/${id}?${query.toString()}`, {
+      headers,
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) return null;
     return (await response.json()) as TmdbMeta;
   } catch {
@@ -141,11 +139,12 @@ async function fetchMeta(kind: 'movie' | 'tv', id: number): Promise<TmdbMeta | n
 }
 
 const rows = await sql.execute({
-  sql: `SELECT id, kind, title, original_title, age_rating, aliases, json_extract(external_ids, '$.tmdb') AS tmdb
+  sql: `SELECT id, kind, title, original_title, age_rating, aliases,
+          (external_ids::jsonb ->> 'tmdb')::int AS tmdb
         FROM media
         WHERE library='neowatch' AND visible=1
-          AND json_extract(external_ids, '$.tmdb') IS NOT NULL
-          ${all ? '' : "AND (age_rating IS NULL OR json_array_length(aliases)=0)"}
+          AND (external_ids::jsonb ->> 'tmdb') IS NOT NULL
+          ${all ? '' : 'AND (age_rating IS NULL OR jsonb_array_length(aliases::jsonb)=0)'}
         ORDER BY id
         LIMIT ?`,
   args: [limit],
@@ -175,7 +174,7 @@ async function writeMeta(id: number, patch: MetaPatch): Promise<void> {
       await sql.execute({
         sql: `UPDATE media
               SET age_rating=COALESCE(?, age_rating),
-                  aliases=CASE WHEN json_array_length(aliases)=0 AND ?<>'[]' THEN ? ELSE aliases END,
+                  aliases=CASE WHEN jsonb_array_length(aliases::jsonb)=0 AND ?<>'[]' THEN ? ELSE aliases END,
                   status=COALESCE(?, status),
                   total_seasons=COALESCE(?, total_seasons),
                   total_episodes=COALESCE(?, total_episodes)
@@ -211,13 +210,21 @@ await Promise.all(
         return;
       }
       const age = pickCertification(kind, meta);
-      const aliases = pickAliases(meta, String(row.title ?? ''), (row.original_title as string | null) ?? null);
+      const aliases = pickAliases(
+        meta,
+        String(row.title ?? ''),
+        (row.original_title as string | null) ?? null,
+      );
       const previousAliases = String(row.aliases ?? '[]');
       const status = kind === 'tv' ? (SERIES_STATUS[meta.status ?? ''] ?? null) : null;
       const totalSeasons =
-        kind === 'tv' && (meta.number_of_seasons ?? 0) > 0 ? (meta.number_of_seasons as number) : null;
+        kind === 'tv' && (meta.number_of_seasons ?? 0) > 0
+          ? (meta.number_of_seasons as number)
+          : null;
       const totalEpisodes =
-        kind === 'tv' && (meta.number_of_episodes ?? 0) > 0 ? (meta.number_of_episodes as number) : null;
+        kind === 'tv' && (meta.number_of_episodes ?? 0) > 0
+          ? (meta.number_of_episodes as number)
+          : null;
 
       if (age !== null) ages += 1;
       if (aliases.length > 0 && previousAliases === '[]') aliasRows += 1;

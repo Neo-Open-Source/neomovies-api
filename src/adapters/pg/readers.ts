@@ -21,6 +21,7 @@ export {
   readStillsTargets,
 } from './media';
 export { migrate } from './migrate';
+export { readArtTargets } from './read/art';
 export { readDetail } from './read/detail';
 export {
   readMediaKeysByExternal,

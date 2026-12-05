@@ -10,7 +10,7 @@ export function readCollections(sql: Sql): Promise<Result<CollectionRecord[]>> {
                    c.description_ru, c.description_uk, c.description_en,
                    c.created_at, c.updated_at,
                    (SELECT COUNT(*) FROM collection_entry e WHERE e.collection_id=c.id) AS size,
-                   (SELECT GROUP_CONCAT(poster) FROM (
+                   (SELECT string_agg(poster, ',') FROM (
                       SELECT m.poster AS poster FROM media m
                       JOIN collection_entry e ON e.media_id=m.public_id
                       WHERE e.collection_id=c.id ORDER BY e.position LIMIT 4

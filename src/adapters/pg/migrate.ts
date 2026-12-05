@@ -1,8 +1,8 @@
 import { publicId } from '../../core/public-id';
 import { attempt, type Result } from '../../core/result';
 import type { Sql } from './client';
-import { num } from './rows';
-import { SCHEMA } from './schema';
+import { num, text } from './rows';
+import { indexSql, ORDERED_INDEXES, SCHEMA } from './schema';
 
 const COLUMNS = [
   { table: 'media', name: 'age_rating', type: 'TEXT' },
@@ -12,11 +12,11 @@ const COLUMNS = [
   { table: 'media', name: 'first_episode', type: 'INTEGER' },
   { table: 'media', name: 'last_season', type: 'INTEGER' },
   { table: 'media', name: 'last_season_episode', type: 'INTEGER' },
-  { table: 'media', name: 'added_from', type: 'INTEGER' },
-  { table: 'media', name: 'added_to', type: 'INTEGER' },
+  { table: 'media', name: 'added_from', type: 'BIGINT' },
+  { table: 'media', name: 'added_to', type: 'BIGINT' },
   { table: 'media', name: 'banner', type: 'TEXT' },
   { table: 'media', name: 'franchise_key', type: 'TEXT' },
-  { table: 'media', name: 'next_episode_at', type: 'INTEGER' },
+  { table: 'media', name: 'next_episode_at', type: 'BIGINT' },
   { table: 'media', name: 'next_episode', type: 'INTEGER' },
   { table: 'media', name: 'next_episode_finale', type: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'media', name: 'total_seasons', type: 'INTEGER' },
@@ -28,7 +28,7 @@ const COLUMNS = [
   { table: 'media', name: 'public_id', type: 'INTEGER' },
   { table: 'media', name: 'library', type: "TEXT NOT NULL DEFAULT 'neowatch'" },
   { table: 'media', name: 'misses', type: 'INTEGER NOT NULL DEFAULT 0' },
-  { table: 'media', name: 'retry_at', type: 'INTEGER' },
+  { table: 'media', name: 'retry_at', type: 'BIGINT' },
   { table: 'media', name: 'dead', type: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'media_character', name: 'va_image', type: 'TEXT' },
   { table: 'media_character', name: 'image_original', type: 'TEXT' },
@@ -37,9 +37,9 @@ const COLUMNS = [
   { table: 'franchise_entry', name: 'poster_original', type: 'TEXT' },
   { table: 'franchise_entry', name: 'relation', type: 'TEXT' },
   { table: 'provider_item', name: 'attempts', type: 'INTEGER NOT NULL DEFAULT 0' },
-  { table: 'provider_item', name: 'retry_at', type: 'INTEGER' },
+  { table: 'provider_item', name: 'retry_at', type: 'BIGINT' },
   { table: 'provider_item', name: 'poster', type: 'TEXT' },
-  { table: 'provider_item', name: 'poster_checked_at', type: 'INTEGER' },
+  { table: 'provider_item', name: 'poster_checked_at', type: 'BIGINT' },
   { table: 'provider_item', name: 'description', type: 'TEXT' },
   { table: 'provider_item', name: 'genres', type: "TEXT NOT NULL DEFAULT '[]'" },
   { table: 'provider_item', name: 'rating', type: 'REAL' },
@@ -51,36 +51,22 @@ const COLUMNS = [
 export function migrate(sql: Sql): Promise<Result<void>> {
   return attempt(async () => {
     await sql.batch(SCHEMA.map((statement) => ({ sql: statement })));
-    const imageColumns = await sql.execute({
-      sql: 'PRAGMA table_info(media_episode_image)',
+    const info = await sql.execute({
+      sql: `SELECT table_name, column_name FROM information_schema.columns
+            WHERE table_schema = current_schema()`,
       args: [],
     });
-    if (!imageColumns.rows.some((row) => row.name === 'season')) {
-      await sql.batch([
-        {
-          sql: `CREATE TABLE media_episode_image_v2 (
-            media_id INTEGER NOT NULL,
-            season INTEGER NOT NULL DEFAULT 0,
-            episode INTEGER NOT NULL,
-            url TEXT NOT NULL,
-            url_original TEXT NOT NULL,
-            PRIMARY KEY (media_id, season, episode)
-          )`,
-        },
-        {
-          sql: `INSERT INTO media_episode_image_v2 (media_id, season, episode, url, url_original)
-                SELECT media_id, 0, episode, url, url_original FROM media_episode_image`,
-        },
-        { sql: 'DROP TABLE media_episode_image' },
-        { sql: 'ALTER TABLE media_episode_image_v2 RENAME TO media_episode_image' },
-      ]);
+    const present = new Set<string>();
+    for (const row of info.rows) {
+      const table = text(row.table_name);
+      const column = text(row.column_name);
+      if (table !== null && column !== null) present.add(`${table}.${column}`);
     }
     const added: string[] = [];
     for (const column of COLUMNS) {
-      const info = await sql.execute({ sql: `PRAGMA table_info(${column.table})`, args: [] });
-      if (info.rows.some((row) => row.name === column.name)) continue;
+      if (present.has(`${column.table}.${column.name}`)) continue;
       await sql.execute({
-        sql: `ALTER TABLE ${column.table} ADD COLUMN ${column.name} ${column.type}`,
+        sql: `ALTER TABLE ${column.table} ADD COLUMN IF NOT EXISTS ${column.name} ${column.type}`,
         args: [],
       });
       added.push(column.name);
@@ -147,6 +133,29 @@ export function migrate(sql: Sql): Promise<Result<void>> {
       return [{ sql: 'UPDATE media SET public_id=? WHERE id=?', args: [publicId(taken), id] }];
     });
     if (statements.length > 0) await sql.batch(statements);
+    await rebuildOrderedIndexes(sql);
     return undefined;
   });
+}
+
+async function rebuildOrderedIndexes(sql: Sql): Promise<void> {
+  const names = ORDERED_INDEXES.map((index) => index.name);
+  const found = await sql.execute({
+    sql: `SELECT indexname, indexdef FROM pg_indexes
+          WHERE schemaname = current_schema()
+            AND indexname IN (${names.map((_name, position) => `$${String(position + 1)}`).join(', ')})`,
+    args: names,
+  });
+  const stale = new Set<string>();
+  for (const row of found.rows) {
+    const name = text(row.indexname);
+    const definition = text(row.indexdef);
+    if (name === null) continue;
+    if (definition === null || !definition.includes('NULLS LAST')) stale.add(name);
+  }
+  for (const index of ORDERED_INDEXES) {
+    if (!stale.has(index.name)) continue;
+    await sql.execute({ sql: `DROP INDEX IF EXISTS ${index.name}`, args: [] });
+    await sql.execute({ sql: indexSql(index, false), args: [] });
+  }
 }

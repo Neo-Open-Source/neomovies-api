@@ -145,10 +145,10 @@ export function readBrowse(
 
     const order =
       query.sort === 'fresh'
-        ? 'm.last_player_at DESC, m.id DESC'
+        ? 'm.last_player_at DESC NULLS LAST, m.id DESC'
         : query.sort === 'top250'
-          ? 'm.rating DESC, m.votes DESC, m.id DESC'
-          : 'm.votes DESC, m.rating DESC, m.last_player_at DESC, m.id DESC';
+          ? 'm.rating DESC NULLS LAST, m.votes DESC NULLS LAST, m.id DESC'
+          : 'm.votes DESC NULLS LAST, m.rating DESC NULLS LAST, m.last_player_at DESC NULLS LAST, m.id DESC';
     const clause = where.join(' AND ');
 
     const rows = await sql.execute({

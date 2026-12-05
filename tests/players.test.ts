@@ -63,7 +63,8 @@ describe('player coverage', () => {
   });
 
   test('revealedPlayerUi drops the hidden list only for Alloha hosts', () => {
-    const hidden = 'https://aport-as.allarknow.online/?token_movie=1&season=1&episode=1&hidden=season%2Cepisode%2Ctranslation';
+    const hidden =
+      'https://aport-as.allarknow.online/?token_movie=1&season=1&episode=1&hidden=season%2Cepisode%2Ctranslation';
     const parsed = new URL(revealedPlayerUi(hidden));
     expect(parsed.searchParams.has('hidden')).toBe(false);
     expect(parsed.searchParams.get('season')).toBe('1');

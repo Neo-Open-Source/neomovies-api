@@ -13,6 +13,7 @@ export type StillsSource = {
 export type StillsConfig = {
   limit: number;
   concurrency: number;
+  ids?: readonly number[] | undefined;
 };
 
 export type StillsReport = {
@@ -83,7 +84,7 @@ function keepImage(target: StillsTarget, image: EpisodeImage): Located | null {
 }
 
 export async function runStills(deps: StillsDeps): Promise<Result<StillsReport>> {
-  const targets = await deps.store.readStillsTargets(deps.config.limit);
+  const targets = await deps.store.readStillsTargets(deps.config.limit, deps.config.ids ?? []);
   if (!targets.ok) return fail(targets.error);
 
   const report: StillsReport = { media: 0, updated: 0, images: 0, failures: [] };

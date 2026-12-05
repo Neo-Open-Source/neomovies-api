@@ -107,7 +107,8 @@ export async function imageResponse(c: Context): Promise<Response> {
   return new Response(bytes, {
     headers: {
       'Content-Type': response.headers.get('content-type') ?? 'image/jpeg',
-      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }

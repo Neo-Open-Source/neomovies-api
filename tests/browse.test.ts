@@ -17,7 +17,7 @@ type Media = {
   status?: string;
 };
 
-async function seed(db: ReturnType<typeof testDb>, rows: readonly Media[]): Promise<void> {
+async function seed(db: Awaited<ReturnType<typeof testDb>>, rows: readonly Media[]): Promise<void> {
   await db.store.migrate();
   for (const row of rows) {
     await db.sql.execute({
@@ -108,7 +108,7 @@ function query(overrides: Partial<BrowseQuery> = {}): BrowseQuery {
 
 describe('readBrowse', () => {
   it('orders by votes, then rating, and hides neodrama', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await seed(db, rows);
       const result = await db.store.readBrowse(query());
@@ -123,12 +123,12 @@ describe('readBrowse', () => {
         'Без голосов',
       ]);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('sorts fresh by player date and top250 by rating', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await seed(db, rows);
       const fresh = await db.store.readBrowse(query({ sort: 'fresh', site: 'neowatch' }));
@@ -146,12 +146,12 @@ describe('readBrowse', () => {
         'Три голоса',
       ]);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 
   it('applies year, genre, format and status filters with paging', async () => {
-    const db = testDb();
+    const db = await testDb();
     try {
       await seed(db, rows);
       const filtered = await db.store.readBrowse(
@@ -169,7 +169,7 @@ describe('readBrowse', () => {
         'Один голос',
       ]);
     } finally {
-      db.close();
+      await db.close();
     }
   });
 });

@@ -39,4 +39,12 @@ describe('rankSimilar', () => {
     ]);
     expect(ranked.map((item) => item.id)).toEqual([3, 2]);
   });
+
+  it('falls back to rating and year when the title has no genres', () => {
+    const ranked = rankSimilar({ ...target, genres: [], year: null }, [
+      candidate(2, { genres: [], rating: 6, year: 2001 }),
+      candidate(3, { genres: [], rating: 9, year: 2020 }),
+    ]);
+    expect(ranked.map((item) => item.id)).toEqual([3, 2]);
+  });
 });
