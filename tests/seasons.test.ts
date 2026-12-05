@@ -174,6 +174,11 @@ describe('season targets', () => {
       expect(before.value).toHaveLength(1);
       expect(before.value[0]).toMatchObject({ key: 'alloha_1', seasons: 1, episodes: 1 });
 
+      const playable = await db.store.readPlayableIds(10);
+      expect(playable.ok).toBe(true);
+      if (!playable.ok) return;
+      expect(playable.value).toEqual([before.value[0]?.id]);
+
       const players = seasonPlayers(target, parseSeasonFiles(page));
       const saved = await db.store.replaceSeasonPlayers(before.value[0]?.id ?? 0, players);
       expect(saved.ok).toBe(true);

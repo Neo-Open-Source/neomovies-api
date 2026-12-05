@@ -1,7 +1,12 @@
 export { replaceFeed, writeCollection, writeState } from './write/catalog';
 export { refreshFacets } from './write/facets';
 export { readPublicIds, seedCandidates, upsertCandidates, upsertDetails } from './write/media';
-export { appendPlayers, replaceSeasonPlayers, writeEpisodeImages } from './write/players';
+export {
+  appendPlayers,
+  refreshPlayerMeta,
+  replaceSeasonPlayers,
+  writeEpisodeImages,
+} from './write/players';
 export {
   markFilled,
   markProviderMatched,

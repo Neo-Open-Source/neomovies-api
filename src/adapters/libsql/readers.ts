@@ -7,6 +7,7 @@ export {
   readFacets,
   readFeed,
   readFeedInputs,
+  readPlayableIds,
   readUpdates,
   readVisibleIds,
 } from './catalog';

@@ -13,6 +13,18 @@ export function readVisibleIds(sql: Sql, limit: number): Promise<Result<number[]
   });
 }
 
+export function readPlayableIds(sql: Sql, limit: number): Promise<Result<number[]>> {
+  return attempt(async () => {
+    const result = await sql.execute({
+      sql: `SELECT id FROM media
+            WHERE visible = 1 AND EXISTS (SELECT 1 FROM media_source s WHERE s.media_id = media.id)
+            ORDER BY id LIMIT ?`,
+      args: [limit],
+    });
+    return collect(result.rows, (row) => num(row.id));
+  });
+}
+
 export function readUpdates(
   sql: Sql,
   limit: number,

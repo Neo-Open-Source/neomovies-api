@@ -134,6 +134,14 @@ export async function appendPlayers(
   return refreshed.ok ? ok(added) : fail(refreshed.error);
 }
 
+export async function refreshPlayerMeta(
+  sql: Sql,
+  mediaIds: readonly number[],
+  now: number,
+): Promise<Result<void>> {
+  return refreshMediaMeta(sql, mediaIds, now);
+}
+
 async function refreshMediaMeta(
   sql: Sql,
   mediaIds: readonly number[],

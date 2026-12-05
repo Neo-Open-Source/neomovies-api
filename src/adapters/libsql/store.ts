@@ -14,6 +14,7 @@ export function createStore(sql: Sql, now: () => number = Date.now): Store {
     readStillsTargets: (limit) => readers.readStillsTargets(sql, limit),
     readSeasonTargets: (limit) => readers.readSeasonTargets(sql, limit),
     replaceSeasonPlayers: (mediaId, players) => writers.replaceSeasonPlayers(sql, mediaId, players),
+    refreshPlayerMeta: (mediaIds) => writers.refreshPlayerMeta(sql, mediaIds, now()),
     writeEpisodeImages: (items) => writers.writeEpisodeImages(sql, items),
     readFeedInputs: () => readers.readFeedInputs(sql),
     readUpdates: (limit, site) => readers.readUpdates(sql, limit, site),
@@ -52,6 +53,7 @@ export function createStore(sql: Sql, now: () => number = Date.now): Store {
       readers.readPendingKeys(sql, limit, prefixes ?? [], at ?? now()),
     readState: (key) => readers.readState(sql, key),
     readVisibleIds: (limit) => readers.readVisibleIds(sql, limit),
+    readPlayableIds: (limit) => readers.readPlayableIds(sql, limit),
     writeState: (key, value, at) => writers.writeState(sql, key, value, at),
   };
 }

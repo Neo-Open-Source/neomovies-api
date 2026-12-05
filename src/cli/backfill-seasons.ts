@@ -8,7 +8,10 @@ import { loadEnvFile, optional } from './env';
 // Alloha list API caps a title at 300 players, so long shows arrive truncated
 // and would otherwise keep the provider selectors visible on the watch page.
 //
-// Usage: npm run backfill:seasons -- [--limit=100000] [--concurrency=6]
+// Usage: npm run backfill:seasons -- [--limit=100000] [--concurrency=6] [--refresh]
+
+// --refresh skips the network and only recomputes media episode counters for
+// every visible title, e.g. after a bulk player write.
 
 loadEnvFile();
 
@@ -26,8 +29,32 @@ const sql = localSql(optional('LOCAL_DB') ?? 'catalog.db');
 await sql.execute('PRAGMA busy_timeout = 15000');
 
 const startedAt = Date.now();
+const store = createStore(sql);
+
+if (args.has('refresh')) {
+  const ids = await store.readPlayableIds(limit);
+  if (!ids.ok) {
+    console.error(JSON.stringify({ error: ids.error }));
+    process.exit(1);
+  }
+  let done = 0;
+  for (let index = 0; index < ids.value.length; index += 500) {
+    const chunk = ids.value.slice(index, index + 500);
+    const refreshed = await store.refreshPlayerMeta(chunk);
+    if (!refreshed.ok) {
+      console.error(JSON.stringify({ error: refreshed.error, refreshed: done }));
+      process.exit(1);
+    }
+    done += chunk.length;
+  }
+  console.log(
+    JSON.stringify({ refreshed: done, seconds: Math.round((Date.now() - startedAt) / 100) / 10 }),
+  );
+  process.exit(0);
+}
+
 const result = await runSeasons({
-  store: createStore(sql),
+  store,
   source: createAllohaSeasons({ referer }),
   logger: (event) => console.log(JSON.stringify(event)),
   config: { limit, concurrency },

@@ -4,6 +4,7 @@ export { readBrowse, readFeed, readFeedInputs } from './read/feed';
 export {
   findMediaByExternal,
   findMediaByExternalBatch,
+  readPlayableIds,
   readUpdates,
   readVisibleIds,
 } from './read/lookup';

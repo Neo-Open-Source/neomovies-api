@@ -57,6 +57,7 @@ export type Store = {
   readStillsTargets(limit: number): Promise<Result<StillsTarget[]>>;
   readSeasonTargets(limit: number): Promise<Result<SeasonTarget[]>>;
   replaceSeasonPlayers(mediaId: number, players: readonly Player[]): Promise<Result<number>>;
+  refreshPlayerMeta(mediaIds: readonly number[]): Promise<Result<void>>;
   writeEpisodeImages(
     items: readonly { key: string; images: readonly EpisodeImage[] }[],
   ): Promise<Result<number>>;
@@ -92,6 +93,7 @@ export type Store = {
   readBrowse(query: BrowseQuery): Promise<Result<{ items: FeedCard[]; total: number }>>;
   readMedia(id: number, options?: MediaReadOptions): Promise<Result<Media | null>>;
   readVisibleIds(limit: number): Promise<Result<number[]>>;
+  readPlayableIds(limit: number): Promise<Result<number[]>>;
   readDetail(id: number): Promise<Result<DetailPayload | null>>;
   readEpisodeImages(id: number, query: StillsQuery): Promise<Result<EpisodeImage[]>>;
   readPendingKeys(
