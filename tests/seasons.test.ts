@@ -178,6 +178,14 @@ describe('season targets', () => {
       const saved = await db.store.replaceSeasonPlayers(before.value[0]?.id ?? 0, players);
       expect(saved.ok).toBe(true);
 
+      const media = await db.sql.execute({
+        sql: 'SELECT last_season, last_episode, first_episode FROM media WHERE key=?',
+        args: ['alloha_1'],
+      });
+      expect(Number(media.rows[0]?.last_season)).toBe(2);
+      expect(Number(media.rows[0]?.last_episode)).toBe(2);
+      expect(Number(media.rows[0]?.first_episode)).toBe(1);
+
       const after = await db.store.readSeasonTargets(10);
       expect(after.ok).toBe(true);
       if (!after.ok) return;

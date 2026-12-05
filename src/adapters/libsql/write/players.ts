@@ -87,7 +87,9 @@ export async function replaceSeasonPlayers(
     });
   }
   const applied = await apply(sql, statements);
-  return applied.ok ? ok(players.length) : fail(applied.error);
+  if (!applied.ok) return fail(applied.error);
+  const refreshed = await refreshMediaMeta(sql, [mediaId], Date.now());
+  return refreshed.ok ? ok(players.length) : fail(refreshed.error);
 }
 
 export async function appendPlayers(
@@ -126,8 +128,20 @@ export async function appendPlayers(
     }
   }
 
-  const stored = await readStoredPlayers(sql, [...new Set(ids.values())]);
+  const applied = await apply(sql, statements, 400);
+  if (!applied.ok) return fail(applied.error);
+  const refreshed = await refreshMediaMeta(sql, [...new Set(ids.values())], now);
+  return refreshed.ok ? ok(added) : fail(refreshed.error);
+}
+
+async function refreshMediaMeta(
+  sql: Sql,
+  mediaIds: readonly number[],
+  now: number,
+): Promise<Result<void>> {
+  const stored = await readStoredPlayers(sql, mediaIds);
   if (!stored.ok) return fail(stored.error);
+  const statements: Stmt[] = [];
   for (const [mediaId, players] of stored.value) {
     const dated = players.filter((player) => player.addedAt > 0);
     const known = dated.length > 0 ? dated : players;
@@ -148,9 +162,8 @@ export async function appendPlayers(
       },
     });
   }
-
-  const applied = await apply(sql, statements, 400);
-  return applied.ok ? ok(added) : fail(applied.error);
+  if (statements.length === 0) return ok(undefined);
+  return apply(sql, statements, 400);
 }
 
 async function readStoredPlayers(
