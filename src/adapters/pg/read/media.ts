@@ -1,5 +1,5 @@
 import type { Character, EpisodeImage, Media, MediaFormat, Player } from '../../../core/domain';
-import { canonicalTranslation, revealedPlayerUi } from '../../../core/players';
+import { canonicalTranslation, orderPlayers, revealedPlayerUi } from '../../../core/players';
 import type {
   EpisodePage,
   EpisodePageQuery,
@@ -134,12 +134,13 @@ export function readMedia(
           };
         })
       : [];
-    // Titles that never got a season breakdown have nothing to switch between,
-    // so only they fall back to the provider's own season selector.
+    const kind = text(row.kind) ?? 'anime';
     const totalSeasons = num(row.total_seasons);
     const totalEpisodes = num(row.total_episodes);
-    const servedPlayers =
-      seasonStats.length === 0
+    const isMovie = kind === 'movie' || text(row.format) === 'MOVIE';
+    const servedPlayers = isMovie
+      ? playerList.map((player) => ({ ...player, url: revealedPlayerUi(player.url) }))
+      : seasonStats.length === 0
         ? playerList.map((player) => ({ ...player, url: revealedPlayerUi(player.url) }))
         : playerList;
     const characterList = collect(characters.rows, (entry): Character | null => {
@@ -160,7 +161,6 @@ export function readMedia(
       };
     });
 
-    const kind = text(row.kind) ?? 'anime';
     return {
       id,
       key: text(row.key) ?? '',
@@ -193,7 +193,7 @@ export function readMedia(
       ratings: ratings(text(row.ratings)),
       seasonStats,
       episodes,
-      players: servedPlayers,
+      players: orderPlayers(servedPlayers),
       characters: characterList,
       franchise,
       visible: num(row.visible) === 1,

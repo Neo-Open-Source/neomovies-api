@@ -14,6 +14,7 @@ import {
   latestEpisodeRange,
   newestEpisode,
 } from '../../../core/episodes';
+import { canonicalTranslation } from '../../../core/players';
 import { publicId } from '../../../core/public-id';
 import { errorMessage, fail, ok, type Result } from '../../../core/result';
 import type { Sql } from '../client';
@@ -245,7 +246,7 @@ function playerStatements(mediaId: number, players: readonly Player[]): Stmt[] {
       args: {
         mediaId,
         provider: player.provider,
-        translation: player.translation,
+        translation: canonicalTranslation(player.translation),
         url: player.url,
         season: player.season,
         episode: player.episode,

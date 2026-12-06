@@ -15,7 +15,7 @@ export type VibixConfig = {
 
 type Episode = { season: number; episode: number };
 
-const MAX_VOICEOVERS = 12;
+const MAX_VOICEOVERS = 24;
 const MAX_EPISODES = 24;
 const MAX_PLAYERS = 60;
 
@@ -64,7 +64,7 @@ function players(base: string | null, video: VibixVideo, episodes: Episode[]): P
     return [
       {
         provider: 'Vibix',
-        translation: 'Озвучка',
+        translation: 'Vibix: Озвучка',
         url: video.iframe_url.trim(),
         season: null,
         episode: null,
@@ -86,7 +86,7 @@ function players(base: string | null, video: VibixVideo, episodes: Episode[]): P
       result.push(makePlayer(base, voiceover.id, voiceover.name.trim() || 'Озвучка', null));
     }
   }
-  if (result.length === 0) result.push(makePlayer(base, null, 'Озвучка', null));
+  if (result.length === 0) result.push(makePlayer(base, null, 'Vibix: Озвучка', null));
   return result;
 }
 

@@ -66,7 +66,9 @@ export async function writeCollection(
   ];
   mediaIds.forEach((mediaId, index) => {
     statements.push({
-      sql: 'INSERT INTO collection_entry(collection_id, media_id, position) VALUES(@collectionId, @mediaId, @position)',
+      sql: `INSERT INTO collection_entry(collection_id, media_id, position)
+            SELECT @collectionId, @mediaId, @position
+            WHERE EXISTS (SELECT 1 FROM media m WHERE m.public_id=@mediaId AND m.visible=1)`,
       args: { collectionId, mediaId, position: index + 1 },
     });
   });

@@ -6,6 +6,7 @@ import {
   latestEpisodeRange,
   newestEpisode,
 } from '../../../core/episodes';
+import { canonicalTranslation } from '../../../core/players';
 import { errorMessage, fail, ok, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import { num } from '../rows';
@@ -78,7 +79,7 @@ export async function replaceSeasonPlayers(
       args: {
         mediaId,
         provider: player.provider,
-        translation: player.translation,
+        translation: canonicalTranslation(player.translation),
         url: player.url,
         season: player.season,
         episode: player.episode,
@@ -117,7 +118,7 @@ export async function appendPlayers(
         args: {
           mediaId,
           provider: player.provider,
-          translation: player.translation,
+          translation: canonicalTranslation(player.translation),
           url: player.url,
           season: player.season,
           episode: player.episode,

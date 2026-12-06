@@ -69,6 +69,7 @@ export function detailNames(media: Media, originalTitle: string | null): DetailN
     (name): name is string =>
       typeof name === 'string' &&
       name !== media.title &&
+      name !== originalTitle &&
       name !== ukrainian &&
       !CYRILLIC.test(name) &&
       LATIN.test(name),

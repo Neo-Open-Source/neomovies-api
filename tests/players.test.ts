@@ -3,6 +3,7 @@ import {
   canonicalTranslation,
   hiddenPlayerUi,
   needsProviderSeasons,
+  orderPlayers,
   playerCoverage,
   revealedPlayerUi,
 } from '../src/core/players';
@@ -36,6 +37,49 @@ describe('canonicalTranslation', () => {
   test('preserves standalone Озвучка and Дубляж', () => {
     expect(canonicalTranslation('Озвучка')).toBe('Озвучка');
     expect(canonicalTranslation('Дубляж')).toBe('Дубляж');
+  });
+});
+
+describe('player ordering', () => {
+  const player = (translation: string, url: string) => ({
+    provider: 'Alloha',
+    translation,
+    url,
+    season: null,
+    episode: null,
+    addedAt: 0,
+  });
+
+  test('drops duplicate URLs and puts dubbing first', () => {
+    const players = [
+      player('Живов', 'https://aport-as.allarknow.online/?translation=68'),
+      player('Оригинальный', 'https://aport-as.allarknow.online/?translation=93'),
+      player('Дубляж', 'https://aport-as.allarknow.online/?translation=66'),
+      player('Дублированный', 'https://aport-as.allarknow.online/?translation=66'),
+      player('Профессиональный многоголосый', 'https://aport-as.allarknow.online/?translation=87'),
+      player('Субтитры', 'https://aport-as.allarknow.online/?translation=79'),
+    ];
+    const ordered = orderPlayers(players);
+    expect(ordered.map((entry) => entry.translation)).toEqual([
+      'Дубляж',
+      'Профессиональный многоголосый',
+      'Живов',
+      'Субтитры',
+      'Оригинальный',
+    ]);
+  });
+
+  test('ranks dubbed studio tracks above the rest', () => {
+    const ordered = orderPlayers([
+      player('AniLibria', 'https://example.com/1'),
+      player('Дубляж HDrezka St.', 'https://example.com/2'),
+      player('Украинский', 'https://example.com/3'),
+    ]);
+    expect(ordered.map((entry) => entry.translation)).toEqual([
+      'Дубляж HDrezka St.',
+      'AniLibria',
+      'Украинский',
+    ]);
   });
 });
 

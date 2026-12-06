@@ -9,11 +9,13 @@ export function readCollections(sql: Sql): Promise<Result<CollectionRecord[]>> {
       sql: `SELECT c.id, c.key, c.title_ru, c.title_uk, c.title_en,
                    c.description_ru, c.description_uk, c.description_en,
                    c.created_at, c.updated_at,
-                   (SELECT COUNT(*) FROM collection_entry e WHERE e.collection_id=c.id) AS size,
+                   (SELECT COUNT(*) FROM collection_entry e
+                      JOIN media m ON m.public_id=e.media_id AND m.visible=1
+                      WHERE e.collection_id=c.id) AS size,
                    (SELECT string_agg(poster, ',') FROM (
                       SELECT m.poster AS poster FROM media m
                       JOIN collection_entry e ON e.media_id=m.public_id
-                      WHERE e.collection_id=c.id ORDER BY e.position LIMIT 4
+                      WHERE e.collection_id=c.id AND m.visible=1 ORDER BY e.position LIMIT 4
                    )) AS covers
             FROM collection c ORDER BY c.id`,
       args: [],
@@ -59,7 +61,7 @@ export function readCollection(
     const rows = await sql.execute({
       sql: `SELECT ${FEED_COLUMNS} FROM collection_entry e
             JOIN media m ON m.public_id=e.media_id
-            WHERE e.collection_id=? ORDER BY e.position`,
+            WHERE e.collection_id=? AND m.visible=1 ORDER BY e.position`,
       args: [record.id],
     });
     return { ...record, items: collect(rows.rows, feedCardFromRow) };

@@ -110,7 +110,7 @@ export function findMediaByExternalBatch(
       });
       const result = await sql.execute({
         sql: `SELECT ${FEED_COLUMNS} FROM media m JOIN media_external me ON me.media_id=m.id
-              WHERE me.provider=@provider AND me.external_id IN (${names}) AND m.poster IS NOT NULL AND m.library<>'neodrama'`,
+              WHERE me.provider=@provider AND me.external_id IN (${names}) AND m.poster IS NOT NULL AND m.visible=1 AND m.library<>'neodrama'`,
         args: { provider, ...args },
       });
       items.push(
@@ -126,7 +126,7 @@ export function findMediaByExternalBatch(
       });
       const byTitleResult = await sql.execute({
         sql: `SELECT ${FEED_COLUMNS} FROM media m
-              WHERE LOWER(m.title) IN (${titleNames}) AND m.poster IS NOT NULL AND m.library<>'neodrama'`,
+              WHERE LOWER(m.title) IN (${titleNames}) AND m.poster IS NOT NULL AND m.visible=1 AND m.library<>'neodrama'`,
         args: titleArgs,
       });
       for (const item of collect(byTitleResult.rows, feedCardFromRow)) {

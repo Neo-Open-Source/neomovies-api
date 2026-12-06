@@ -1,3 +1,5 @@
+import type { Player } from './domain';
+
 const TRANSLATION_ALIASES: Record<string, string> = {
   'studio band': 'Студийная Банда',
   studioband: 'Студийная Банда',
@@ -20,6 +22,44 @@ const TRANSLATION_ALIASES: Record<string, string> = {
 };
 
 const LEADING_PREFIX = /^(?:озвучка|дубляж)\s+/i;
+
+const TRANSLATION_RULES: readonly { match: RegExp; rank: number }[] = [
+  { match: /дублирован|^дубляж/i, rank: 0 },
+  { match: /многоголос/i, rank: 1 },
+  { match: /двухголос/i, rank: 2 },
+  { match: /одноголос/i, rank: 3 },
+  { match: /украин/i, rank: 6 },
+  { match: /субтитр/i, rank: 8 },
+  { match: /оригинал/i, rank: 9 },
+];
+
+function rankTranslation(translation: string): number {
+  for (const rule of TRANSLATION_RULES) {
+    if (rule.match.test(translation)) return rule.rank;
+  }
+  return 5;
+}
+
+function sortPlayers(players: readonly Player[]): Player[] {
+  return [...players].sort((a, b) => {
+    const rankA = rankTranslation(a.translation);
+    const rankB = rankTranslation(b.translation);
+    if (rankA !== rankB) return rankA - rankB;
+    return a.translation.localeCompare(b.translation, 'ru');
+  });
+}
+
+export function orderPlayers(players: readonly Player[]): Player[] {
+  const seen = new Set<string>();
+  const unique: Player[] = [];
+  for (const player of players) {
+    const key = `${player.provider}\u0000${player.url}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(player);
+  }
+  return sortPlayers(unique);
+}
 
 export function canonicalTranslation(raw: string): string {
   let value = raw.trim();
