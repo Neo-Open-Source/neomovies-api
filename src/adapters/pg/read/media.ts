@@ -1,5 +1,5 @@
 import type { Character, EpisodeImage, Media, MediaFormat, Player } from '../../../core/domain';
-import { canonicalTranslation, coverageIncomplete, revealedPlayerUi } from '../../../core/players';
+import { canonicalTranslation, revealedPlayerUi } from '../../../core/players';
 import type {
   EpisodePage,
   EpisodePageQuery,
@@ -9,7 +9,7 @@ import type {
 import { attempt, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import { externalIds, genreList, ratings } from '../codec';
-import { type Cell, collect, num, status, text } from '../rows';
+import { type Cell, collect, num, proxyOriginal, proxyPair, proxyUrl, status, text } from '../rows';
 
 export function readMedia(
   sql: Sql,
@@ -39,10 +39,6 @@ export function readMedia(
       if (season === null || season <= 0 || episodes === null || firstEpisode === null) return null;
       return { season, episodes, firstEpisode };
     });
-    const coverage = {
-      seasons: seasonStats.length,
-      episodes: seasonStats.reduce((total, stat) => total + stat.episodes, 0),
-    };
 
     let activeSeason: number | null | undefined;
     if (options.season === 'auto') {
@@ -138,15 +134,14 @@ export function readMedia(
           };
         })
       : [];
-    // The Alloha list endpoint caps a title at 300 players, so a 29-season show
-    // arrives with three seasons. Its own player knows every season and episode,
-    // so an incomplete title keeps the provider's selectors visible.
+    // Titles that never got a season breakdown have nothing to switch between,
+    // so only they fall back to the provider's own season selector.
     const totalSeasons = num(row.total_seasons);
     const totalEpisodes = num(row.total_episodes);
-    const reveal = coverageIncomplete(coverage, totalSeasons, totalEpisodes);
-    const servedPlayers = reveal
-      ? playerList.map((player) => ({ ...player, url: revealedPlayerUi(player.url) }))
-      : playerList;
+    const servedPlayers =
+      seasonStats.length === 0
+        ? playerList.map((player) => ({ ...player, url: revealedPlayerUi(player.url) }))
+        : playerList;
     const characterList = collect(characters.rows, (entry): Character | null => {
       const characterId = num(entry.character_id);
       const name = text(entry.name);
@@ -156,12 +151,12 @@ export function readMedia(
         id: characterId,
         name,
         russian: text(entry.russian),
-        image,
-        imageOriginal: text(entry.image_original),
+        image: proxyUrl(entry.image) ?? image,
+        imageOriginal: proxyOriginal(entry.image_original),
         role: text(entry.role) === 'main' ? 'main' : 'support',
         seiyuu: text(entry.seiyuu),
-        vaImage: text(entry.va_image),
-        vaImageOriginal: text(entry.va_image_original),
+        vaImage: proxyUrl(entry.va_image),
+        vaImageOriginal: proxyOriginal(entry.va_image_original),
       };
     });
 
@@ -174,10 +169,9 @@ export function readMedia(
       title: text(row.title) ?? '',
       originalTitle: text(row.original_title),
       year: num(row.year),
-      poster: text(row.poster),
-      posterOriginal: text(row.poster_original),
-      banner: text(row.banner),
-      bannerOriginal: text(row.banner_original),
+      ...proxyPair(row.poster, row.poster_original),
+      banner: proxyUrl(row.banner),
+      bannerOriginal: proxyOriginal(row.banner_original),
       description: text(row.description),
       ageRating: text(row.age_rating),
       status: status(row.status),
@@ -214,7 +208,12 @@ function imageList(rows: readonly Record<string, Cell>[]): EpisodeImage[] {
     const url = text(entry.url);
     const original = text(entry.url_original);
     if (url === null || original === null) return null;
-    return { season: num(entry.season), episode: num(entry.episode), url, original };
+    return {
+      season: num(entry.season),
+      episode: num(entry.episode),
+      url: proxyUrl(entry.url) ?? url,
+      original: proxyOriginal(entry.url_original) ?? original,
+    };
   });
 }
 
@@ -281,7 +280,10 @@ export function readEpisodePage(
       const image = text(entry.url);
       if (episode === null || image === null) continue;
       if (num(entry.season) === season || !byEpisode.has(episode)) {
-        byEpisode.set(episode, { image, original: text(entry.url_original) });
+        byEpisode.set(episode, {
+          image: proxyUrl(entry.url) ?? image,
+          original: proxyOriginal(entry.url_original),
+        });
       }
     }
 
@@ -291,8 +293,8 @@ export function readEpisodePage(
       totalSeasons: num(row.total_seasons),
       total,
       next: from + numbers.length < total ? from + numbers.length : null,
-      banner: text(row.banner),
-      bannerOriginal: text(row.banner_original),
+      banner: proxyUrl(row.banner),
+      bannerOriginal: proxyOriginal(row.banner_original),
       items: numbers.map((number) => ({
         number,
         image: byEpisode.get(number)?.image ?? null,
@@ -364,8 +366,7 @@ async function readFranchise(sql: Sql, key: string): Promise<Media['franchise']>
       return {
         title: entryTitle,
         year: num(entry.year),
-        poster: text(entry.poster),
-        posterOriginal: text(entry.poster_original),
+        ...proxyPair(entry.poster, entry.poster_original),
         externalIds: ids,
         position,
         relation: text(entry.relation),

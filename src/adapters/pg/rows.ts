@@ -1,5 +1,6 @@
 import type { FeedCard, Library, MediaKind, MediaStatus } from '../../core/domain';
 import { MEDIA_KINDS, MEDIA_STATUSES, siteForLibrary } from '../../core/domain';
+import { proxyImage } from '../../core/image-proxy';
 import { externalIds, genreList } from './codec';
 
 export type Cell = string | number | bigint | Uint8Array | ArrayBuffer | null | undefined;
@@ -55,8 +56,7 @@ export function feedCardFromRow(row: Record<string, Cell>): FeedCard | null {
     title,
     originalTitle: text(row.original_title),
     year: num(row.year),
-    poster: text(row.poster),
-    posterOriginal: text(row.poster_original),
+    ...proxyPair(row.poster, row.poster_original),
     description: text(row.description),
     ageRating: text(row.age_rating),
     rating: num(row.rating),
@@ -73,4 +73,30 @@ export function feedCardFromRow(row: Record<string, Cell>): FeedCard | null {
     addedTo: num(row.added_to),
     site: siteForLibrary(library),
   };
+}
+
+export function proxyPair(
+  poster: Cell,
+  original: Cell,
+): {
+  poster: string | null;
+  posterOriginal: string | null;
+} {
+  const raw = text(poster);
+  const rawOriginal = text(original);
+  return {
+    poster: (raw === null ? null : proxyImage(raw)?.url) ?? raw,
+    posterOriginal:
+      (rawOriginal === null ? null : proxyImage(rawOriginal)?.original) ?? rawOriginal,
+  };
+}
+
+export function proxyUrl(value: Cell): string | null {
+  const raw = text(value);
+  return raw === null ? null : (proxyImage(raw)?.url ?? raw);
+}
+
+export function proxyOriginal(value: Cell): string | null {
+  const raw = text(value);
+  return raw === null ? null : (proxyImage(raw)?.original ?? raw);
 }

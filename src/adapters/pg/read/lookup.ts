@@ -1,7 +1,7 @@
 import type { FeedCard, MediaFormat, Site, UpdateItem } from '../../../core/domain';
 import { attempt, ok, type Result } from '../../../core/result';
 import type { Sql } from '../client';
-import { collect, FEED_COLUMNS, feedCardFromRow, mediaKind, num, text } from '../rows';
+import { collect, FEED_COLUMNS, feedCardFromRow, mediaKind, num, proxyPair, text } from '../rows';
 
 export function readVisibleIds(sql: Sql, limit: number): Promise<Result<number[]>> {
   return attempt(async () => {
@@ -65,8 +65,7 @@ export function readUpdates(
         kind,
         format: text(row.format) as MediaFormat | null,
         title,
-        poster: text(row.poster),
-        posterOriginal: text(row.poster_original),
+        ...proxyPair(row.poster, row.poster_original),
         season: num(row.season),
         episode: num(row.episode),
         provider: text(row.provider) ?? '',

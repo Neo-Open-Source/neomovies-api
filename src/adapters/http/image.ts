@@ -1,4 +1,5 @@
 import type { Context } from 'hono';
+import { decodeRemoteImage, isRemoteImageHost } from '../../core/image-proxy';
 
 type Upstream = { host: string; prefix: (size: string) => string; sizes: RegExp };
 
@@ -72,11 +73,49 @@ const DEFAULTS: Record<string, string> = {
   tenrai: '4',
 };
 
+async function remoteImageResponse(key: string): Promise<Response> {
+  const target = decodeRemoteImage(key);
+  if (target === null || !isRemoteImageHost(new URL(target).hostname)) {
+    return new Response('not found', { status: 404 });
+  }
+  return upstreamImage(target);
+}
+
+async function upstreamImage(target: string): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(target, {
+      headers: { 'User-Agent': 'NeoWatch/5.0', Accept: 'image/avif,image/webp,image/*' },
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch {
+    return new Response('upstream error', { status: 502 });
+  }
+  if (!response.ok) return new Response('upstream error', { status: 502 });
+  const length = Number(response.headers.get('content-length') ?? 0);
+  if (Number.isFinite(length) && length > 8 * 1024 * 1024) {
+    return new Response('image too large', { status: 413 });
+  }
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > 8 * 1024 * 1024) {
+    return new Response('image too large', { status: 413 });
+  }
+  return new Response(bytes, {
+    headers: {
+      'Content-Type': response.headers.get('content-type') ?? 'image/jpeg',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 export async function imageResponse(c: Context): Promise<Response> {
   const provider = c.req.param('provider') ?? '';
   const type = c.req.param('type') ?? '';
   const key = c.req.param('key') ?? '';
   const size = c.req.param('size') ?? DEFAULTS[provider];
+
+  if (provider === 'remote' && type === 'image') return remoteImageResponse(key);
 
   const upstream = UPSTREAMS[provider]?.[type];
   if (
@@ -89,26 +128,5 @@ export async function imageResponse(c: Context): Promise<Response> {
   }
 
   const target = `${upstream.host}${upstream.prefix(size)}/${key}`;
-  let response: Response;
-  try {
-    response = await fetch(target, {
-      headers: { 'User-Agent': 'NeoWatch/5.0', Accept: 'image/avif,image/webp,image/*' },
-      signal: AbortSignal.timeout(8_000),
-    });
-  } catch {
-    return c.text('upstream error', 502);
-  }
-  if (!response.ok) return c.text('upstream error', 502);
-  const length = Number(response.headers.get('content-length') ?? 0);
-  if (Number.isFinite(length) && length > 8 * 1024 * 1024) return c.text('image too large', 413);
-  const bytes = await response.arrayBuffer();
-  if (bytes.byteLength > 8 * 1024 * 1024) return c.text('image too large', 413);
-
-  return new Response(bytes, {
-    headers: {
-      'Content-Type': response.headers.get('content-type') ?? 'image/jpeg',
-      'Cache-Control': 'public, max-age=31536000, immutable',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
+  return upstreamImage(target);
 }

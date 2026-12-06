@@ -2,7 +2,7 @@ import { attempt, type Result } from '../../../core/result';
 import type { SimilarCandidate, SimilarQuery } from '../../../core/similar';
 import type { Sql } from '../client';
 import { genreList } from '../codec';
-import { collect, num, status, text } from '../rows';
+import { collect, num, proxyPair, status, text } from '../rows';
 
 const MIN_POOL = 60;
 const YEAR_WINDOW = 8;
@@ -78,8 +78,7 @@ async function readPool(
       format: text(row.format) as SimilarCandidate['format'],
       title,
       year: num(row.year),
-      poster: text(row.poster),
-      posterOriginal: text(row.poster_original),
+      ...proxyPair(row.poster, row.poster_original),
       rating: num(row.rating),
       votes: num(row.votes),
       status: status(text(row.status)),

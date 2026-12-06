@@ -5,8 +5,19 @@ describe('proxyImage', () => {
   it('maps YummyTV posters to a provider route', () => {
     expect(proxyImage('https://static.yani.tv/posters/full/1636968219.jpg')).toEqual({
       url: '/image/yani/poster/full/1636968219.jpg',
-      original: 'https://static.yani.tv/posters/full/1636968219.jpg',
+      original: '/image/yani/poster/full/1636968219.jpg',
     });
+    expect(proxyImage('https://image.tmdb.org/t/p/w500/abc.jpg')).toEqual({
+      url: '/image/tmdb/backdrop/w500/abc.jpg',
+      original: '/image/tmdb/backdrop/original/abc.jpg',
+    });
+  });
+
+  it('routes allowlisted hosts outside the provider map through the generic proxy', () => {
+    const yandex = 'https://cdnrrviubnyuntopbez5.svc.cdn.yandex.net/poster/1.jpg';
+    const proxied = proxyImage(yandex);
+    expect(proxied?.url).toBe(proxied?.original);
+    expect(proxied?.url.startsWith('/image/remote/image/')).toBe(true);
   });
 
   it('maps Shikimori posters and characters', () => {
@@ -36,9 +47,8 @@ describe('proxyImage', () => {
     );
   });
 
-  it('keeps unknown hosts as-is and returns null for empty values', () => {
-    const unknown = 'https://example.com/image.jpg';
-    expect(proxyImage(unknown)).toEqual({ url: unknown, original: unknown });
+  it('drops hosts we cannot proxy and returns null for empty values', () => {
+    expect(proxyImage('https://example.com/image.jpg')).toBeNull();
     expect(proxyImage(null)).toBeNull();
   });
 });

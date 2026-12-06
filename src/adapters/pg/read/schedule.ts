@@ -2,7 +2,7 @@ import type { Library, MediaFormat, ScheduleItem, Site } from '../../../core/dom
 import { siteForLibrary } from '../../../core/domain';
 import { attempt, type Result } from '../../../core/result';
 import type { Sql } from '../client';
-import { collect, num, text } from '../rows';
+import { collect, num, proxyPair, text } from '../rows';
 
 export function readSchedule(
   sql: Sql,
@@ -30,8 +30,7 @@ export function readSchedule(
         kind: kind as ScheduleItem['kind'],
         format: text(row.format) as MediaFormat | null,
         title,
-        poster: text(row.poster),
-        posterOriginal: text(row.poster_original),
+        ...proxyPair(row.poster, row.poster_original),
         at,
         episode: num(row.next_episode),
         finale: num(row.next_episode_finale) === 1,

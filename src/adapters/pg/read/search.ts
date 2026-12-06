@@ -12,7 +12,7 @@ import { normalizeTitle } from '../../../core/normalize';
 import { attempt, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import { genreList } from '../codec';
-import { collect, mediaKind, num, text } from '../rows';
+import { collect, mediaKind, num, proxyPair, text } from '../rows';
 
 const TOKEN_SPLIT = /\s+/;
 
@@ -124,8 +124,7 @@ export function readSearch(sql: Sql, query: SearchQuery): Promise<Result<SearchP
         format: text(row.format) as MediaFormat | null,
         title,
         year: num(row.year),
-        poster: text(row.poster),
-        posterOriginal: text(row.poster_original),
+        ...proxyPair(row.poster, row.poster_original),
         rating: num(row.rating),
         votes: num(row.votes),
         genres: genreList(text(row.genres)),

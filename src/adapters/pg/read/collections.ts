@@ -1,7 +1,7 @@
 import type { CollectionDetailRecord, CollectionRecord } from '../../../core/domain';
 import { attempt, type Result } from '../../../core/result';
 import type { Sql } from '../client';
-import { collect, FEED_COLUMNS, feedCardFromRow, num, text } from '../rows';
+import { collect, FEED_COLUMNS, feedCardFromRow, num, proxyUrl, text } from '../rows';
 
 export function readCollections(sql: Sql): Promise<Result<CollectionRecord[]>> {
   return attempt(async () => {
@@ -38,7 +38,8 @@ export function readCollections(sql: Sql): Promise<Result<CollectionRecord[]>> {
         },
         covers: String(row.covers ?? '')
           .split(',')
-          .filter((poster) => poster !== ''),
+          .filter((poster) => poster !== '')
+          .map((poster) => proxyUrl(poster) ?? poster),
         size: num(row.size) ?? 0,
         createdAt,
         updatedAt: num(row.updated_at) ?? createdAt,

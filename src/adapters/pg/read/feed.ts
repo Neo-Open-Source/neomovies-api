@@ -1,6 +1,6 @@
 import type { Feed, FeedCard, FeedInput, Signal } from '../../../core/domain';
 import type { BrowseQuery, FeedFilter } from '../../../core/filters';
-import { NON_JAPANESE_GENRES } from '../../../core/filters';
+import { CARTOON_GENRES, NON_JAPANESE_GENRES } from '../../../core/filters';
 import { attempt, type Result } from '../../../core/result';
 import type { Sql } from '../client';
 import {
@@ -13,6 +13,10 @@ import {
   status,
   text,
 } from '../rows';
+
+const NO_CARTOON = `NOT (m.library = 'neowatch' AND (${CARTOON_GENRES.map(
+  (genre) => `m.genres LIKE '%${genre}%'`,
+).join(' OR ')}))`;
 
 export function readFeedInputs(sql: Sql): Promise<Result<FeedInput[]>> {
   return attempt(async () => {
@@ -69,7 +73,7 @@ export function readFeed(
     });
     const metaRow = meta.rows[0];
     const filter = site === 'all' ? " AND m.library <> 'neodrama'" : ' AND m.library = ?';
-    const where = `f.feed = ?${filter}`;
+    const where = `f.feed = ?${filter} AND ${NO_CARTOON}`;
     const rows = await sql.execute({
       sql: `SELECT ${FEED_COLUMNS} FROM media_feed f JOIN media m ON m.id = f.media_id
             WHERE ${where} ORDER BY f.position LIMIT ? OFFSET ?`,
@@ -97,8 +101,9 @@ export function readBrowse(
   query: BrowseQuery,
 ): Promise<Result<{ items: FeedCard[]; total: number }>> {
   return attempt(async () => {
-    const where: string[] = ['m.visible=1'];
+    const where: string[] = ['m.visible=1', NO_CARTOON];
     const args: (string | number)[] = [];
+    const ranked = query.sort === 'fresh' ? null : query.sort;
     if (query.site === 'all') {
       where.push("m.library<>'neodrama'");
     } else {
@@ -147,14 +152,22 @@ export function readBrowse(
       query.sort === 'fresh'
         ? 'm.last_player_at DESC NULLS LAST, m.id DESC'
         : query.sort === 'top250'
-          ? 'm.rating DESC NULLS LAST, m.votes DESC NULLS LAST, m.id DESC'
-          : 'm.votes DESC NULLS LAST, m.rating DESC NULLS LAST, m.last_player_at DESC NULLS LAST, m.id DESC';
+          ? 'r.position ASC NULLS LAST, m.rating DESC NULLS LAST, m.votes DESC NULLS LAST, m.id DESC'
+          : 'r.position ASC NULLS LAST, m.votes DESC NULLS LAST, m.rating DESC NULLS LAST, m.last_player_at DESC NULLS LAST, m.id DESC';
     const clause = where.join(' AND ');
+    const join =
+      ranked === null
+        ? ''
+        : ` LEFT JOIN (SELECT media_id, MIN(position) AS position FROM media_feed
+             WHERE feed = ? GROUP BY media_id) r ON r.media_id = m.id`;
 
     const rows = await sql.execute({
-      sql: `SELECT ${BROWSE_COLUMNS} FROM media m WHERE ${clause}
+      sql: `SELECT ${BROWSE_COLUMNS} FROM media m${join} WHERE ${clause}
             ORDER BY ${order} LIMIT ? OFFSET ?`,
-      args: [...args, query.limit, (query.page - 1) * query.limit],
+      args:
+        ranked === null
+          ? [...args, query.limit, (query.page - 1) * query.limit]
+          : [ranked, ...args, query.limit, (query.page - 1) * query.limit],
     });
     const counted = await sql.execute({
       sql: `SELECT COUNT(*) AS n FROM media m WHERE ${clause}`,
